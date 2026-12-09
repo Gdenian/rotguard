@@ -39,14 +39,14 @@
     <text x="305" y="32" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#6EE7B7">v1.0</text>
   </g>
 
-  <text x="56" y="158" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#E2E8F0">
-    Low-Token Anti-Rot Governance for AI-Assisted Repos
+  <text x="56" y="158" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#F8FAFC">
+    Stop AI Coding Agents from Rotting Your Repo
   </text>
-  <text x="56" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="15.5" fill="#94A3B8">
-    Stop stale docs, spec-code drift, and agent regressions —
+  <text x="56" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="15.2" fill="#94A3B8">
+    When new decisions overturn old specs, rotguard marks stale docs dead,
   </text>
-  <text x="56" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="15.5" fill="#94A3B8">
-    without burning tokens on an always-on 6-agent factory.
+  <text x="56" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="15.2" fill="#94A3B8">
+    folds active truth into ~1.5KB, and catches code drift at 0 token cost.
   </text>
 
   <!-- 3 Feature Pills -->
@@ -61,8 +61,8 @@
     <text x="507" y="23" text-anchor="middle" fill="#CBD5E1">Python stdlib Only</text>
   </g>
 
-  <text x="56" y="300" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#64748B">
-    Works with Claude Code · Codex · Cursor · Antigravity · OpenSpec (optional)
+  <text x="56" y="300" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2" fill="#64748B">
+    Complements Superpowers · GSD · OpenSpec — Works in Claude Code, Codex &amp; Cursor
   </text>
 
   <!-- Right: Compact 4-stage pipeline diagram -->

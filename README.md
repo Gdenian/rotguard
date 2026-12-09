@@ -16,9 +16,9 @@
 
 ---
 
-> **Coding agents are already great at writing single-file code. What kills long-running AI projects is _project rot_:** later decisions overturn earlier specs, unmarked old docs poison agent context, constants silently drift, and running a 6-agent factory to police it burns a fortune in tokens.
+> **Week 1 with an AI coding agent feels magical. By Week 6, you've changed your mind five times** — now your agent keeps reading old v1/v2 docs, resurrecting features you already killed, and silently drifting code constants away from your specs.
 >
-> **`rotguard`** is a zero-dependency, low-token governance layer distilled from a real **96-change / 52-ADR** AI-built codebase. It works alongside **Claude Code, Codex, Cursor, Antigravity, Windsurf, and OpenSpec**.
+> **`rotguard`** stops that rot without burning tokens on a 6-agent factory. It keeps **1 machine-folded truth index (~1.5KB)** for your agent to read first, stamps overturned docs dead in-place, and runs **0-token Python checks** before every commit. Distilled from a real **96-change / 52-ADR** AI-built codebase.
 
 ---
 
@@ -40,20 +40,30 @@ Integrate rotguard from https://github.com/Gdenian/rotguard into this repository
 
 ---
 
-## 🧠 Why `rotguard`? (Architecture Comparison)
+## 🤔 Why Not Just Use Superpowers or GSD?
+
+**Short answer: they solve different problems — and you can stack `rotguard` right on top of them.**
+
+Imagine constructing a building over 3 months while revising the blueprints 5 times:
+
+- **Superpowers** is the **craft manual** — it forces your agent to brainstorm, plan, and write tests before touching code (**how to execute one task cleanly**).
+- **GSD (Get Shit Done)** is **fresh shift rotation** — it splits long sessions into phases and fresh subagents so the model doesn't lose focus (**how to beat single-session context rot**).
+- **`rotguard`** is the **archive "VOID" stamp + a 0-token laser caliper at the door** — even the freshest GSD subagent will build the wrong wall if old v1/v2 blueprints are still sitting unmarked in the folder. `rotguard` forces old docs to be stamped dead, folds only active truth into one `~1.5KB` index, blocks killed features from coming back, and verifies code constants deterministically at **0 token cost**.
+
+| Dimension | Superpowers | GSD | 6-Agent Factory | **`rotguard`** |
+| --- | --- | --- | --- | --- |
+| **Core Job** | Single-task execution discipline (plan → TDD) | Single-session context-rot prevention | End-to-end multi-agent simulation | **Cross-time truth convergence & 0-token anti-drift** |
+| **When v3 Overturns v2** | Old specs accumulate; no forced deprecation | Great moving forward; no supersede graph | Chat / manual sync (easy to miss) | **Enforced `Supersedes ↔ Superseded By` + in-place marker** |
+| **Killed-Feature Regression** | Fresh session may re-propose rejected ideas | Relies on manual doc hygiene | Depends on reviewer memory | **Explicit `Rejected` blocklist + `Pending` human lock** |
+| **Spec-Code Constant Drift** | Caught via LLM code review (costs tokens) | Caught via subagent verify (costs tokens) | Caught via reviewer agents ($$$) | **0-token deterministic engine (`0.08s`)** |
+| **Fake Unused Constants** | Not checked | Not checked | Rarely checked | **Built-in Gate 4 Anti-Cheat** (ignores comments) |
+| **How to Use Together** | Keep for task TDD & planning | Keep for clean phased execution | — | **Drop underneath as your repo's truth & gate layer** |
+
+> **Honest rule of thumb:** Building a 3-day throwaway script whose requirements won't change? **You don't need `rotguard`** — Superpowers or GSD alone is plenty. Reach for `rotguard` once your project spans weeks and newer decisions start overturning older ones.
 
 <p align="center">
   <img src="assets/architecture-comparison.svg" alt="Heavy 6-Agent Factory vs rotguard 4-Layer Low-Token Governance" width="100%" />
 </p>
-
-| Dimension | Heavy Multi-Agent Factory | Spec-Only Frameworks | **`rotguard`** |
-| --- | --- | --- | --- |
-| **Daily Token Cost** | Very high (4–6 agents per task) | Medium–High (agents re-read docs) | **Ultra-low** (`~1.5KB` index + 0-token gates) |
-| **Time-Weighted Superseding** | Relies on chat/manual cleanup | Weak once v2/v3 overturns v1 | **Enforced** (`Supersedes ↔ Superseded By` + in-place marker) |
-| **Spec-Code Constant Drift** | Caught by LLM review (expensive) | Manual or ad-hoc | **Deterministic 0-token parity engine** |
-| **Anti-Cheat (Unused Fake Constants)** | Rarely checked | Not checked | **Built-in Gate 4** (ignores comment-only mentions) |
-| **Soft Architecture Drift** | Always-on reviewer agents | Manual review | **On-demand clean-context `adversarial-review` Skill** |
-| **Runtime Dependencies** | Heavy orchestration stack | CLI / Node / Framework lock-in | **Single Python 3 stdlib file (`0` deps)** |
 
 ---
 
