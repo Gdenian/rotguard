@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "scan_dirs": [
+    "docs",
+    "governance"
+  ],
+  "source_globs": [
+    "core/**/*.py"
+  ],
+  "exclude_globs": [
+    "tests/**",
+    "examples/**"
+  ],
+  "rules": [
+    {
+      "id": "PAR-001",
+      "description": "Engine parity schema version must stay 1",
+      "file": "core/rotguard.py",
+      "extractor": "python_const",
+      "name": "SCHEMA_VERSION",
+      "expected": 1,
+      "symbol": "SCHEMA_VERSION",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-002",
+      "description": "Supported parity extractors must match v1 design spec (5 extractors)",
+      "file": "core/rotguard.py",
+      "extractor": "python_const",
+      "name": "SUPPORTED_EXTRACTORS",
+      "expected": [
+        "regex",
+        "regex_all",
+        "json_path",
+        "python_const",
+        "contains"
+      ],
+      "symbol": "SUPPORTED_EXTRACTORS",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-003",
+      "description": "Decision statuses must stay strictly active or superseded",
+      "file": "core/rotguard.py",
+      "extractor": "python_const",
+      "name": "VALID_DECISION_STATUSES",
+      "expected": [
+        "active",
+        "superseded"
+      ],
+      "symbol": "VALID_DECISION_STATUSES",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-004",
+      "description": "Authority statuses must stay strictly active or superseded",
+      "file": "core/rotguard.py",
+      "extractor": "python_const",
+      "name": "VALID_AUTHORITY_STATUSES",
+      "expected": [
+        "active",
+        "superseded"
+      ],
+      "symbol": "VALID_AUTHORITY_STATUSES",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    }
+  ],
+  "custom_gates": []
+}

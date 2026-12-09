@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "scan_dirs": [
+    "docs",
+    "governance"
+  ],
+  "source_globs": [
+    "src/**/*.ts"
+  ],
+  "exclude_globs": [
+    "**/*.test.ts"
+  ],
+  "rules": [
+    {
+      "id": "TS-001",
+      "description": "Default rate limit must stay 60 req/min (D-002)",
+      "file": "src/limits.ts",
+      "extractor": "regex",
+      "pattern": "RATE_LIMIT_PER_MIN\\s*=\\s*(\\d+)",
+      "expected": "60",
+      "symbol": "RATE_LIMIT_PER_MIN",
+      "require_reference": true
+    },
+    {
+      "id": "TS-002",
+      "description": "Plan tiers enum must stay free/pro/enterprise",
+      "file": "src/limits.ts",
+      "extractor": "regex_all",
+      "pattern": "\"(free|pro|enterprise)\"",
+      "expected": [
+        "free",
+        "pro",
+        "enterprise"
+      ],
+      "symbol": "PLAN_TIERS",
+      "require_reference": true
+    },
+    {
+      "id": "TS-003",
+      "description": "Service config schemaVersion must stay 2",
+      "file": "config/service.json",
+      "extractor": "json_path",
+      "path": "schemaVersion",
+      "expected": 2,
+      "require_reference": false
+    }
+  ],
+  "custom_gates": []
+}

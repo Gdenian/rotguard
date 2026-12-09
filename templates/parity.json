@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "scan_dirs": [
+    "docs",
+    "governance"
+  ],
+  "source_globs": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.py",
+    "src/**/*.swift"
+  ],
+  "exclude_globs": [
+    "**/tests/**",
+    "**/*.test.*",
+    "**/*.spec.*"
+  ],
+  "rules": [
+    {
+      "id": "PAR-001",
+      "description": "Replace with a real invariant from your active spec",
+      "file": "src/config.ts",
+      "extractor": "regex",
+      "pattern": "MAX_ITEMS\\s*=\\s*(\\d+)",
+      "expected": "6",
+      "symbol": "MAX_ITEMS",
+      "require_reference": true
+    }
+  ],
+  "custom_gates": []
+}

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "scan_dirs": [
+    "docs",
+    "specs",
+    "governance"
+  ],
+  "source_globs": [
+    "ios/**/*.swift"
+  ],
+  "exclude_globs": [
+    "ios/**/Tests/**"
+  ],
+  "rules": [
+    {
+      "id": "XL-001",
+      "description": "Daily due review limit must stay 6 (D-016)",
+      "file": "ios/Scheduler.swift",
+      "extractor": "regex",
+      "pattern": "static let dailyTaskLimit\\s*=\\s*(\\d+)",
+      "expected": "6",
+      "symbol": "dailyTaskLimit",
+      "require_reference": true
+    },
+    {
+      "id": "XL-002",
+      "description": "Backlog display cap must stay 12 (D-016)",
+      "file": "ios/Scheduler.swift",
+      "extractor": "regex",
+      "pattern": "static let backlogDisplayCap\\s*=\\s*(\\d+)",
+      "expected": "12",
+      "symbol": "backlogDisplayCap",
+      "require_reference": true
+    },
+    {
+      "id": "XL-003",
+      "description": "Five-level mastery enum must match D-014",
+      "file": "ios/Scheduler.swift",
+      "extractor": "regex_all",
+      "pattern": "case\\s+(notStarted|studied|helped|independent|verified)",
+      "expected": [
+        "notStarted",
+        "studied",
+        "helped",
+        "independent",
+        "verified"
+      ],
+      "symbol": "MasteryState",
+      "require_reference": true
+    }
+  ],
+  "custom_gates": []
+}
