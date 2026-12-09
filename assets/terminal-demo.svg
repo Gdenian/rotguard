@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="rotguard terminal demo catching 4 real rot traps at 0 token cost">
+  <rect x="4" y="4" width="1192" height="422" rx="18" fill="#0D1117" stroke="#30363D" stroke-width="2"/>
+
+  <!-- macOS window header -->
+  <rect x="4" y="4" width="1192" height="42" rx="18" fill="#161B22"/>
+  <rect x="4" y="26" width="1192" height="20" fill="#161B22"/>
+  <line x1="4" y1="46" x2="1196" y2="46" stroke="#30363D" stroke-width="1"/>
+  <circle cx="28" cy="25" r="6" fill="#FF5F56"/>
+  <circle cx="48" cy="25" r="6" fill="#FFBD2E"/>
+  <circle cx="68" cy="25" r="6" fill="#27C93F"/>
+  <text x="600" y="29" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#8B949E">rotguard — 0-Token Mechanical Gate Output (Actual Test Scenarios)</text>
+
+  <!-- Vertical divider -->
+  <line x1="600" y1="46" x2="600" y2="426" stroke="#21262D" stroke-width="1.5"/>
+
+  <!-- LEFT PANEL: Catching 4 Rot Traps -->
+  <g transform="translate(26, 76)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2">
+    <text x="0" y="0" fill="#F87171" font-weight="700"># 4 Real Rot Traps Caught Before Commit</text>
+    <text x="0" y="28" fill="#79C0FF">$ python3 core/rotguard.py check --root examples/ts-web-app</text>
+
+    <text x="0" y="64" fill="#FF7B72">[FAIL] Gate 1: Authority:</text>
+    <text x="14" y="84" fill="#E6EDF3">Dual-source conflict for 'Rate Limit Policy':</text>
+    <text x="14" y="102" fill="#8B949E">`docs/rate-limit-v2.md` &amp; `rate-limit-v1.md` both active</text>
+
+    <text x="0" y="132" fill="#FF7B72">[FAIL] Gate 1: Authority:</text>
+    <text x="14" y="152" fill="#E6EDF3">Stale doc trap: `docs/rate-limit-v1.md` superseded by D-002</text>
+    <text x="14" y="170" fill="#8B949E">lacks in-place header (run `rotguard mark-superseded`)</text>
+
+    <text x="0" y="200" fill="#FF7B72">[FAIL] Gate 3: Parity:</text>
+    <text x="14" y="220" fill="#E6EDF3">TS-001 drift in `src/limits.ts`:</text>
+    <text x="14" y="238" fill="#FFA657">expected '60', got '120'</text>
+
+    <text x="0" y="268" fill="#FF7B72">[FAIL] Gate 4: Anti-Cheat:</text>
+    <text x="14" y="288" fill="#E6EDF3">TS-001 ANTI-CHEAT FAIL: symbol `RATE_LIMIT_PER_MIN`</text>
+    <text x="14" y="306" fill="#8B949E">has 0 production references (comment-only mention ignored)</text>
+
+    <rect x="0" y="320" width="544" height="24" rx="5" fill="#450A0A"/>
+    <text x="10" y="336" fill="#FCA5A5" font-weight="700">RESULT: FAILED (4 issues caught at 0 token cost · 0.08s)</text>
+  </g>
+
+  <!-- RIGHT PANEL: Clean Verified Pass -->
+  <g transform="translate(626, 76)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2">
+    <text x="0" y="0" fill="#3FB950" font-weight="700"># After Fix: Index Rebuilt &amp; All 4 Gates Green</text>
+    <text x="0" y="28" fill="#79C0FF">$ python3 core/rotguard.py index --root examples/ts-web-app</text>
+    <text x="0" y="50" fill="#8B949E">[OK] Generated governance/TRUTH-INDEX.md (1352 bytes)</text>
+
+    <text x="0" y="84" fill="#79C0FF">$ python3 core/rotguard.py check --root examples/ts-web-app</text>
+
+    <text x="0" y="118" fill="#3FB950">[PASS] Gate 1: Authority:</text>
+    <text x="14" y="138" fill="#E6EDF3">2 active single-source authorities verified; 0 stale traps</text>
+
+    <text x="0" y="168" fill="#3FB950">[PASS] Gate 2: Decisions:</text>
+    <text x="14" y="188" fill="#E6EDF3">1 active + 1 superseded valid; TRUTH-INDEX.md fresh</text>
+
+    <text x="0" y="218" fill="#3FB950">[PASS] Gate 3: Parity:</text>
+    <text x="14" y="238" fill="#E6EDF3">3 spec-code parity rules matched (TS + JSON config)</text>
+
+    <text x="0" y="268" fill="#3FB950">[PASS] Gate 4: Anti-Cheat:</text>
+    <text x="14" y="288" fill="#E6EDF3">2 parity symbols verified referenced in prod code</text>
+
+    <rect x="0" y="320" width="544" height="24" rx="5" fill="#064E3B"/>
+    <text x="10" y="336" fill="#6EE7B7" font-weight="700">RESULT: ALL GATES PASSED (0 token cost · 0.08s)</text>
+  </g>
+</svg>
