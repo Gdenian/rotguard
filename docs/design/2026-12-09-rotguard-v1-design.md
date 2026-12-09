@@ -1,3 +1,6 @@
+<!-- rotguard:status=superseded by=D-007 -->
+> **[DEPRECATED]** This document has been superseded by `D-007`. Do not use it as implementation authority; consult `.rotguard/TRUTH-INDEX.md`.
+
 # rotguard v1 设计规格（Architecture & Contract）
 
 <!-- rotguard:authority=Core Design -->

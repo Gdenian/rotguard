@@ -1,9 +1,9 @@
 {
-  "version": 1,
+  "version": 2,
   "scan_dirs": [
     "docs",
-    "specs",
-    "governance"
+    "openspec/specs",
+    ".rotguard"
   ],
   "source_globs": [
     "ios/**/*.swift"

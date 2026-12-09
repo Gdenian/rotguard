@@ -1,11 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "scan_dirs": [
     "docs",
-    "governance"
+    ".rotguard"
   ],
   "source_globs": [
-    "core/**/*.py"
+    "skills/rotguard/scripts/**/*.py"
   ],
   "exclude_globs": [
     "tests/**",
@@ -14,19 +14,30 @@
   "rules": [
     {
       "id": "PAR-001",
-      "description": "Engine parity schema version must stay 1",
-      "file": "core/rotguard.py",
+      "description": "Guard parity schema version must stay 2",
+      "file": "skills/rotguard/scripts/guard.py",
       "extractor": "python_const",
       "name": "SCHEMA_VERSION",
-      "expected": 1,
+      "expected": 2,
       "symbol": "SCHEMA_VERSION",
       "require_reference": true,
       "allow_same_file_reference": true
     },
     {
       "id": "PAR-002",
-      "description": "Supported parity extractors must match v1 design spec (5 extractors)",
-      "file": "core/rotguard.py",
+      "description": "Default hidden guard directory must stay .rotguard (D-007)",
+      "file": "skills/rotguard/scripts/guard.py",
+      "extractor": "python_const",
+      "name": "DEFAULT_GUARD_DIR",
+      "expected": ".rotguard",
+      "symbol": "DEFAULT_GUARD_DIR",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-003",
+      "description": "Supported parity extractors must stay 5 stdlib extractors",
+      "file": "skills/rotguard/scripts/guard.py",
       "extractor": "python_const",
       "name": "SUPPORTED_EXTRACTORS",
       "expected": [
@@ -41,9 +52,9 @@
       "allow_same_file_reference": true
     },
     {
-      "id": "PAR-003",
+      "id": "PAR-004",
       "description": "Decision statuses must stay strictly active or superseded",
-      "file": "core/rotguard.py",
+      "file": "skills/rotguard/scripts/guard.py",
       "extractor": "python_const",
       "name": "VALID_DECISION_STATUSES",
       "expected": [
@@ -55,9 +66,9 @@
       "allow_same_file_reference": true
     },
     {
-      "id": "PAR-004",
+      "id": "PAR-005",
       "description": "Authority statuses must stay strictly active or superseded",
-      "file": "core/rotguard.py",
+      "file": "skills/rotguard/scripts/guard.py",
       "extractor": "python_const",
       "name": "VALID_AUTHORITY_STATUSES",
       "expected": [

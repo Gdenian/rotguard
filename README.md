@@ -4,28 +4,28 @@
 
 <p align="center">
   <a href="https://github.com/Gdenian/rotguard/actions/workflows/ci.yml"><img src="https://github.com/Gdenian/rotguard/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-10B981" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/skill-1%20self--contained%20skill-38BDF8" alt="1 Self-Contained Skill" />
+  <img src="https://img.shields.io/badge/dependencies-0%20(Python%20stdlib)-10B981" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/guard%20cost-0%20tokens-059669" alt="0-Token Guard" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748B" alt="MIT License" /></a>
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/design/2026-12-09-rotguard-v1-design.md">Design Spec</a> · <a href="examples/ts-web-app">TypeScript Example</a> · <a href="examples/xiaolaoshi-extract">Swift Example</a>
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="skills/rotguard/SKILL.md">The Skill</a> · <a href="docs/design/2026-12-09-rotguard-v2-design.md">v2 Design Spec</a> · <a href="examples/xiaolaoshi-extract">OpenSpec + Swift Example</a>
 </p>
 
 ---
 
 ## 💥 The Biggest Pain in Vibe Coding: You Don't Know What You Don't Know
 
-Almost everyone building a real app with AI hits the exact same invisible wall — and **blames themselves or the model**, because they don't know what the problem actually is:
+Almost everyone building a real app with AI hits the same invisible wall — and **blames themselves or the model**, because they don't know what the problem is:
 
-1. **Week 1 feels magical. Week 3 starts collapsing.** You ask for one small feature, and two things you fixed last week quietly break. Every change makes the codebase heavier and harder to understand.
-2. **Zombie features keep coming back.** You explicitly told the AI last week *"drop design v1, kill the leaderboard."* Two chats later, the AI reads an old unmarked doc and puts it right back.
-3. **The AI says *"All fixed and tested!"* — and bluffs you.** If you aren't reading every line of code, you can't tell when the AI drifted a core value, wired only half the change, or dropped an unused fake variable just to satisfy a check.
-4. **The hidden root cause:** The AI didn't suddenly get dumber, and your prompts aren't "too short." **Your project crossed from a prototype into a real codebase — without a _Standard_ and without a _Guard_.**
+1. **Week 1 feels magical. Week 3 starts collapsing.** You ask for one small feature, and two things you fixed last week quietly break.
+2. **Zombie features keep coming back.** You explicitly told the AI last week *"drop design v1, kill the leaderboard."* Two chats later, the AI reads an unmarked old doc and puts it right back.
+3. **The AI says *"All fixed and tested!"* — and bluffs you.** When you aren't reading every line of code, you can't tell if the AI drifted a core rule or dropped an unused fake constant to look compliant.
+4. **The hidden root cause:** The AI didn't suddenly get dumber. **Your project grew past chat memory — with no _Standard_ and no _Guard_.**
 
-`rotguard` is **the Standard and the Guard for Vibe Coding**. Distilled from a real **96-change / 52-decision** AI-built app, it installs into any repo in one sentence — without turning your workflow into a token-burning 6-agent factory.
+**`rotguard` is 1 self-contained Skill + an invisible 0-token auto-guard.** Say **one sentence** at the start of your project, and then just Vibe Code normally — no manual commands to memorize, no token-burning 6-agent factory.
 
 <p align="center">
   <img src="assets/architecture-comparison.svg" alt="Why Vibe Coding Collapses Without a Guard vs With rotguard Standard and Guard" width="100%" />
@@ -33,56 +33,52 @@ Almost everyone building a real app with AI hits the exact same invisible wall �
 
 ---
 
-## 🛡️ What `rotguard` Gives Your Project (Standard + Guard)
+## ⚡ One Skill · One Sentence · Zero Ongoing Maintenance
 
-You don't need to know software architecture jargon. `rotguard` enforces two simple things so your AI stays aligned as your project evolves:
-
-1. **The Standard (立标准)**
-   - **One living truth per rule (`AUTHORITY.md`):** Whenever a new decision overturns an old plan, the old doc is stamped `DEPRECATED` in-place so the AI never mistakes old ideas for active rules.
-   - **Decision ledger + Off-limits locks (`DECISIONS.md`):** Records what you chose, **what you killed (never bring back)**, and **what requires your approval (AI must stop and ask)**.
-   - **Auto-folded `TRUTH-INDEX.md` (~1.5KB):** Every session starts by reading **1 tiny current summary** instead of burning tokens digging through 20 stale files.
-2. **The Guard (当守卫)**
-   - **0-token gatekeeper (`core/rotguard.py check`):** Stands at your repo door and blocks 4 classes of silent rot in `0.08s` — dual-source conflicts, unmarked stale docs, spec-code drift, and **fake unused constants (anti-cheat)**.
-   - **On-demand independent audit (`adversarial-review`):** Before big releases, summon one fresh-context reviewer that reads only the truth index, diff, and real outputs — never the author AI's excuses.
-
----
-
-## ⚡ One-Prompt Setup (Zero Manual Config)
-
-Paste **this single sentence** into Claude Code, Cursor, Codex, or Antigravity inside your project — your agent will install the standard and wake up the guard for you:
+Install the single self-contained skill folder [`skills/rotguard/`](skills/rotguard/) (or just point your agent to this repo) and paste **this one sentence** inside your project:
 
 ```text
-Install rotguard from https://github.com/Gdenian/rotguard as the standard and guard for this repo: copy core/rotguard.py to scripts/rotguard.py, follow skills/init-governance/SKILL.md to map our single active authorities, record our active/rejected/pending decisions, and lock at least 3 critical rules in governance/parity.json with anti-cheat reference checks, then run selftest, index, and check until all gates pass.
+Set up rotguard from https://github.com/Gdenian/rotguard (skills/rotguard/SKILL.md) in this repo: initialize the hidden .rotguard/ guard and Git pre-commit auto-brake, map our active authorities and decisions, lock at least 3 critical rules with anti-cheat reference checks, and make selftest, index, and check pass.
 ```
 
-### Everyday One-Liners (Paste Whenever Needed)
+### What Happens Automatically After That (Automatic Transmission)
 
-| Situation | Paste Into Your AI Agent |
-| --- | --- |
-| **You change your mind & overturn an old plan** | `Follow rotguard's record-decision skill: record a new decision superseding D-xxx, stamp the old doc dead in-place, scan leftover references, rebuild TRUTH-INDEX.md, and run rotguard check.` |
-| **You change a core rule / limit / enum** | `Follow rotguard's sync-parity skill: lock the updated constant/enum in governance/parity.json with anti-cheat reference check, then run rotguard index && check.` |
-| **You want an honest check before shipping** | `Run rotguard's adversarial-review skill in a clean context using only governance/TRUTH-INDEX.md, git diff, and real check/test outputs. Report blocking issues without editing code.` |
+You don't need to remember any CLI flags or sub-skills ever again:
+
+1. **Invisible `.rotguard/` + Auto-Rules (`AGENTS.md` / `CLAUDE.md`)**: Every new AI session automatically starts by reading `.rotguard/TRUTH-INDEX.md` (`~1.5KB`) instead of burning tokens on 20 stale docs.
+2. **AI Auto-Maintains Standards as You Iterate**: When you change your mind, kill a feature, or overturn an old design in normal chat, the AI automatically updates `.rotguard/DECISIONS.md`, stamps the replaced doc `DEPRECATED` in-place, rebuilds `TRUTH-INDEX.md`, and tells you in **1 plain sentence**.
+3. **Hard Red Line (Never Legalize Drift)**: The AI is strictly forbidden from quietly rewriting standards to match buggy/drifted code, or deciding `Pending Decisions` without asking you.
+4. **Automatic Git `pre-commit` Brake (`0` Tokens · `0.08s`)**: Every time the AI tries to commit, `.rotguard/guard.py check` runs automatically. If the AI forgot to stamp an old doc, left `TRUTH-INDEX.md` stale, drifted a rule, or planted a fake unused variable, **the commit is blocked automatically** and the AI fixes it before retrying.
 
 ---
 
-## 🤔 Why Not Superpowers? Why Not GSD?
+## 🧩 First-Class OpenSpec Synergy (Zero Setup for Beginners, Full Power for Complex Apps)
 
-**They aren't competitors — they play completely different roles on your team, and you can stack them together.**
+If your project uses **[OpenSpec](https://github.com/Fission-AI/OpenSpec)** (`proposal → delta → archive` → `openspec/specs/`) — keep it! `rotguard` **does not replace OpenSpec**; it guards the exact blind spots OpenSpec leaves open:
 
-- **Superpowers** is your **Craft Coach** — teaches the AI how to execute *this one task* with discipline (brainstorm → plan → TDD).
-- **GSD (Get Shit Done)** is your **Shift Lead** — breaks long work into fresh subagent sessions so the AI doesn't lose focus mid-task (*single-session context rot*).
-- **`rotguard`** is your **Standard & Repo Guard** — even the cleanest shift of fresh subagents will build the wrong thing if unmarked v1/v2 specs are still lying around. `rotguard` guards the **whole project across weeks and months**, making sure old decisions stay dead, killed features never return, and code never silently drifts from the standard.
+- **No `openspec/` folder?** `rotguard` stays ultra-lightweight with zero extra dependencies or noise.
+- **`openspec/` detected?** `rotguard` automatically switches on **First-Class OpenSpec Synergy**:
+  1. **Zero Forgotten Specs**: `guard.py index` auto-discovers every `openspec/specs/*/spec.md` and folds them into `TRUTH-INDEX.md` (with SHA-256 staleness tracking — your entry doc can never go out of date).
+  2. **Gate 5: OpenSpec Guard**: Automatically catches completed changes (`tasks.md` all `[x]`) that you forgot to `openspec archive`, and automatically runs `openspec validate --all --strict` when the CLI is installed.
+  3. **Clear Division of Labor**: **OpenSpec** owns behavioral contract evolution (`proposal → delta → archive`); **`rotguard`** owns the ~1.5KB living truth index, superseding ADR timeline, dead-doc stamps, 0-token anti-cheat code parity, and Git `pre-commit` lock.
+
+See [`examples/xiaolaoshi-extract/`](examples/xiaolaoshi-extract/) for a live Swift + OpenSpec + `rotguard` example passing Gates 1–5.
+
+---
+
+## 🤔 Why Not Just Superpowers or GSD?
+
+**They aren't competitors — they play three completely different roles on your team, and stack cleanly:**
 
 | Role | Superpowers | GSD | 6-Agent Factory | **`rotguard`** |
 | --- | --- | --- | --- | --- |
-| **Identity** | Craft Coach (how to build 1 task) | Shift Lead (keep 1 session sharp) | Full simulated dev team | **Project Standard & Repo Guard** |
-| **When Week-6 Plan Overturns Week-1** | Old specs pile up; no forced voiding | Moves forward well; no supersede graph | Chat/manual sync (leaky) | **Enforced `Supersedes ↔ Superseded By` + dead-doc stamp** |
-| **Stops Zombie Features & Overreach** | Fresh chat can re-add killed ideas | Manual doc discipline | Relies on reviewer memory | **Explicit `Rejected` ban list + `Pending` human-only lock** |
-| **Catches Silent Code Drift** | LLM code review (costs tokens) | Subagent verify (costs tokens) | Multi-agent review ($$$) | **0-token mechanical guard (`0.08s`)** |
-| **Catches Fake / Unused Fixes** | No | No | Rarely | **Built-in Gate 4 Anti-Cheat** (ignores comments) |
-| **Best Used For** | Writing clean code & TDD | Shipping phased milestones | Huge autonomous budgets | **Guarding any AI repo that lives past Week 2** |
+| **Identity** | **Craft Coach** (how to execute 1 task: plan → TDD) | **Shift Lead** (beat single-session context rot) | Full simulated dev team | **Project Standard & Auto-Brake Repo Guard** |
+| **When Week-6 Overturns Week-1** | Old specs accumulate; no forced dead-doc stamp | Moves forward well; no supersede graph | Chat/manual sync | **Enforced `Supersedes ↔ Superseded By` + dead-doc stamp** |
+| **Stops Zombie Features & Overreach** | Fresh chat can resurrect killed ideas | Manual doc hygiene | Depends on reviewer memory | **Explicit `Rejected` ban list + `Pending` human-only lock** |
+| **Catches Silent Code Drift & Fake Fixes** | LLM review (costs tokens) | Subagent verify (costs tokens) | Multi-agent review ($$$) | **0-token `pre-commit` guard + Gate 4 Anti-Cheat (`0.08s`)** |
+| **OpenSpec Protection** | Manual | Manual | Manual | **Auto-indexes `openspec/specs/` + Gate 5 unarchived check** |
 
-> **Honest boundary:** Hacking a 2-day throwaway script whose requirements won't change? **Skip `rotguard`** — Superpowers or GSD alone is plenty. The moment you're building something real where you keep refining and overturning earlier ideas, put `rotguard` at the door.
+> **Honest boundary:** Hacking a 2-day throwaway script whose requirements won't change? **Skip `rotguard`.** The moment you're building a real product that evolves past Week 2, put `rotguard` at the door.
 
 ---
 
@@ -91,8 +87,6 @@ Install rotguard from https://github.com/Gdenian/rotguard as the standard and gu
 <p align="center">
   <img src="assets/terminal-demo.svg" alt="rotguard terminal demo showing 4 real rot traps caught at 0 token cost" width="100%" />
 </p>
-
-All 4 failure traps above are verified automatically in [`tests/test_engine.py`](tests/test_engine.py) against [`examples/ts-web-app/`](examples/ts-web-app/).
 
 ---
 
@@ -109,9 +103,9 @@ flowchart LR
     D1 -- "superseded_by" --> D2
     D2 -- "superseded_by" --> D3
 
-    D1 -. "rotguard mark-superseded" .-> OLD1["docs/DESIGN-v2.md<br/>Stamped DEPRECATED"]
-    D2 -. "rotguard mark-superseded" .-> OLD2["docs/DESIGN-v3.md<br/>Stamped DEPRECATED"]
-    D3 ==> IDX["governance/TRUTH-INDEX.md<br/>~1.5KB · Active Truth Only · SHA-256"]
+    D1 -. "mark-superseded" .-> OLD1["docs/DESIGN-v2.md<br/>Stamped DEPRECATED"]
+    D2 -. "mark-superseded" .-> OLD2["docs/DESIGN-v3.md<br/>Stamped DEPRECATED"]
+    D3 ==> IDX[".rotguard/TRUTH-INDEX.md<br/>~1.5KB · Active Truth + OpenSpec Index"]
 
     style D1 fill:#1E293B,stroke:#64748B,color:#94A3B8
     style D2 fill:#1E293B,stroke:#64748B,color:#94A3B8
@@ -119,83 +113,43 @@ flowchart LR
     style IDX fill:#0C4A6E,stroke:#38BDF8,color:#E0F2FE
 ```
 
-### The Guarded Daily Loop
-
-```mermaid
-flowchart TD
-    H["You decide what to build or change"] --> A["Agent updates AUTHORITY.md & DECISIONS.md"]
-    A --> I["rotguard index (0 token)<br/>Folds truth into ~1.5KB TRUTH-INDEX.md"]
-    I --> C["Your AI reads TRUTH-INDEX.md first<br/>and writes code"]
-    C --> G{"rotguard check (0 token · 0.08s)<br/>Authority · Timeline · Parity · Anti-Cheat"}
-    G -- "BLOCKED" --> C
-    G -- "PASS" --> M{"Major milestone / release?"}
-    M -- "No" --> S["Commit & Ship"]
-    M -- "Yes" --> R["Clean-Context adversarial-review Skill<br/>Catches soft drift & UX blind spots"]
-    R -- "BLOCKED" --> C
-    R -- "PASS" --> S
-```
-
----
-
-## 🛠️ Manual CLI Quick Start
-
-```bash
-# 1. Verify the guard itself passes all 7 built-in positive/negative trap tests
-python3 core/rotguard.py selftest
-
-# 2. Initialize standard & guard inside your repo (never overwrites your code)
-python3 core/rotguard.py init --root /path/to/your-repo
-
-# 3. Rebuild ~1.5KB TRUTH-INDEX.md after updating decisions or authorities
-python3 core/rotguard.py index --root /path/to/your-repo
-
-# 4. Run all 0-token guard gates (hook into pre-commit or GitHub Actions)
-python3 core/rotguard.py check --root /path/to/your-repo
-
-# 5. Stamp an old doc dead when a newer decision overturns it
-python3 core/rotguard.py mark-superseded --root /path/to/your-repo --file docs/old-spec.md --by D-002
-```
-
 ---
 
 ## 📦 Inside the Repository
 
-| Path | What's Inside |
-| --- | --- |
-| [`core/rotguard.py`](core/rotguard.py) | Single-file zero-dependency engine (`init`, `index`, `check`, `mark-superseded`, `selftest`) |
-| [`skills/`](skills/) | 4 cross-tool Agent Skills: `init-governance`, `record-decision`, `sync-parity`, `adversarial-review` |
-| [`examples/ts-web-app/`](examples/ts-web-app/) | TypeScript API example (`1,352 bytes` index · TS + JSON parity · anti-cheat verified) |
-| [`examples/xiaolaoshi-extract/`](examples/xiaolaoshi-extract/) | Sanitized Swift extract (`1,850 bytes` index · `v2 → v3 → Neo` timeline evolution) |
-| [`templates/`](templates/) | Drop-in templates + optional [`openspec-adapter.md`](templates/openspec-adapter.md) |
+```text
+rotguard/
+├── skills/rotguard/                 # THE ONE SELF-CONTAINED SKILL
+│   ├── SKILL.md                     # Auto-setup + Auto-maintain + OpenSpec synergy + Clean audit
+│   └── scripts/guard.py             # Zero-dependency Python 3 guard (auto-copies to .rotguard/)
+├── .rotguard/                       # Dogfooding: rotguard guards itself (v1 → v2 live chain!)
+├── examples/
+│   ├── ts-web-app/                  # Lightweight Vibe Coding example (hidden .rotguard/, Gates 1–4)
+│   └── xiaolaoshi-extract/          # Complex Swift + OpenSpec example (Gates 1–5)
+└── tests/test_engine.py             # 12 automated tests (rot traps, pre-commit brake, OpenSpec gate)
+```
 
 <details>
-<summary><b>📖 Supported <code>parity.json</code> Extractors &amp; Custom Gate Hooks (Click to expand)</b></summary>
-
-Works with **any programming language** using 5 built-in Python stdlib extractors:
-
-| Extractor | Best For | Example |
-| --- | --- | --- |
-| `regex` | Constants in TS, JS, Swift, Go, Rust, Kotlin, C++ | `"pattern": "RATE_LIMIT\\s*=\\s*(\\d+)"` |
-| `regex_all` | Enums / state sets (supports `"unordered": true`) | `"pattern": "case\\s+(studied\\|verified)"` |
-| `json_path` | JSON configs & manifests (`a.b.0.c`) | `"path": "schemaVersion", "expected": 2` |
-| `python_const` | Safe AST-parsed Python module constants | `"name": "SCHEMA_VERSION", "expected": 1` |
-| `contains` | Required or forbidden markers (`"negate": true`) | `"expected": "DEPRECATED"` |
-
-Add `"symbol": "RATE_LIMIT", "require_reference": true` to enable **Gate 4 Anti-Cheat** (fails if no production file actually references that symbol outside comments). Project-specific checks (unit tests, `openspec validate`, domain scripts) plug into `custom_gates`.
-
-</details>
-
-<details>
-<summary><b>🧪 Run Local Full Verification Suite</b></summary>
+<summary><b>🛠️ Manual CLI Reference &amp; <code>parity.json</code> Extractors (For Advanced / CI Users)</b></summary>
 
 ```bash
-python3 core/rotguard.py selftest
-python3 core/rotguard.py index --check-only
-python3 core/rotguard.py check
-python3 core/rotguard.py check --root examples/ts-web-app
-python3 core/rotguard.py check --root examples/xiaolaoshi-extract
-python3 -m unittest discover -s tests -v
+# Self-test the guard engine (7 positive + negative rot traps)
+python3 skills/rotguard/scripts/guard.py selftest
+
+# Initialize hidden .rotguard/, AGENTS.md rules, and Git pre-commit auto-brake
+python3 skills/rotguard/scripts/guard.py init --root /path/to/your-repo
+
+# Rebuild .rotguard/TRUTH-INDEX.md (also auto-discovers openspec/specs/*/spec.md)
+python3 .rotguard/guard.py index
+
+# Run all 0-token gates (Gates 1–4 + auto Gate 5 OpenSpec + custom_gates)
+python3 .rotguard/guard.py check
+
+# Stamp an old document superseded in-place
+python3 .rotguard/guard.py mark-superseded --file docs/old.md --by D-002
 ```
+
+Built-in cross-language `parity.json` extractors (0 external deps): `regex`, `regex_all`, `json_path`, `python_const`, `contains`. Set `"symbol": "<Name>", "require_reference": true` to enable **Gate 4 Zero-Reference Anti-Cheat** (strips comments before checking production references).
 
 </details>
 

@@ -16,7 +16,7 @@
   <!-- LEFT PANEL: Catching 4 Rot Traps -->
   <g transform="translate(26, 76)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2">
     <text x="0" y="0" fill="#F87171" font-weight="700"># 4 Real Rot Traps Caught Before Commit</text>
-    <text x="0" y="28" fill="#79C0FF">$ python3 core/rotguard.py check --root examples/ts-web-app</text>
+    <text x="0" y="28" fill="#79C0FF">$ python3 .rotguard/guard.py check</text>
 
     <text x="0" y="64" fill="#FF7B72">[FAIL] Gate 1: Authority:</text>
     <text x="14" y="84" fill="#E6EDF3">Dual-source conflict for 'Rate Limit Policy':</text>
@@ -41,10 +41,10 @@
   <!-- RIGHT PANEL: Clean Verified Pass -->
   <g transform="translate(626, 76)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2">
     <text x="0" y="0" fill="#3FB950" font-weight="700"># After Fix: Index Rebuilt &amp; All 4 Gates Green</text>
-    <text x="0" y="28" fill="#79C0FF">$ python3 core/rotguard.py index --root examples/ts-web-app</text>
-    <text x="0" y="50" fill="#8B949E">[OK] Generated governance/TRUTH-INDEX.md (1352 bytes)</text>
+    <text x="0" y="28" fill="#79C0FF">$ python3 .rotguard/guard.py index</text>
+    <text x="0" y="50" fill="#8B949E">[OK] Generated .rotguard/TRUTH-INDEX.md (1309 bytes)</text>
 
-    <text x="0" y="84" fill="#79C0FF">$ python3 core/rotguard.py check --root examples/ts-web-app</text>
+    <text x="0" y="84" fill="#79C0FF">$ python3 .rotguard/guard.py check</text>
 
     <text x="0" y="118" fill="#3FB950">[PASS] Gate 1: Authority:</text>
     <text x="14" y="138" fill="#E6EDF3">2 active single-source authorities verified; 0 stale traps</text>

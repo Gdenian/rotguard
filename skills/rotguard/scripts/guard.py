@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""rotguard — Low-token anti-rot governance engine for AI-assisted repositories.
+"""rotguard — The Guard & Standard for Vibe Coding.
 
 Zero external dependencies (Python 3 standard library only).
+Bundled directly inside the single `rotguard` skill so any repo gets:
+  - Hidden `.rotguard/` standard & truth index (~1.5KB)
+  - Automatic Git `pre-commit` brake (0 tokens, <0.1s)
+  - 4 deterministic hard gates (Authority, Timeline, Parity, Zero-Ref Anti-Cheat)
 
 Subcommands:
-  init            Scaffold governance/ files and AGENTS.md snippet
-  index           Generate compressed governance/TRUTH-INDEX.md with SHA-256 fingerprint
+  init            Set up hidden `.rotguard/`, copy guard.py, wire AGENTS.md & pre-commit hook
+  index           Generate compressed `.rotguard/TRUTH-INDEX.md` with SHA-256 fingerprint
   check           Run all 4 deterministic 0-token gates (+ optional custom gates)
   mark-superseded Stamp an in-place deprecation header onto a superseded Markdown doc
+  install-hook    Safely install/chain the Git pre-commit auto-brake hook
   selftest        Run built-in positive/negative anti-rot tests in a temp sandbox
 """
 
@@ -21,6 +26,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,8 +35,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-# Canonical governance constants (locked by governance/parity.json)
-SCHEMA_VERSION = 1
+# Canonical guard constants (locked by .rotguard/parity.json)
+SCHEMA_VERSION = 2
+DEFAULT_GUARD_DIR = ".rotguard"
+LEGACY_GUARD_DIR = "governance"
 SUPPORTED_EXTRACTORS = (
     "regex",
     "regex_all",
@@ -48,6 +57,10 @@ SUPERSEDED_MARKER_RE = re.compile(
     r"<!--\s*rotguard:status=superseded\s+by=([A-Za-z0-9._-]+)\s*-->",
     re.IGNORECASE,
 )
+HOOK_BEGIN = "# rotguard:pre-commit:begin"
+HOOK_END = "# rotguard:pre-commit:end"
+AGENTS_BEGIN = "<!-- rotguard:auto-guard:begin -->"
+AGENTS_END = "<!-- rotguard:auto-guard:end -->"
 
 
 @dataclass
@@ -104,6 +117,15 @@ class DecisionLedger:
     pending: list[PendingEntry] = field(default_factory=list)
 
 
+def resolve_guard_dir(root: Path) -> str:
+    """Prefer hidden `.rotguard`, fall back to legacy `governance` if present."""
+    if (root / DEFAULT_GUARD_DIR).exists():
+        return DEFAULT_GUARD_DIR
+    if (root / LEGACY_GUARD_DIR).exists():
+        return LEGACY_GUARD_DIR
+    return DEFAULT_GUARD_DIR
+
+
 def strip_backticks(text: str) -> str:
     s = text.strip()
     if len(s) >= 2 and s[0] == "`" and s[-1] == "`":
@@ -136,7 +158,6 @@ def parse_markdown_table(lines: list[str], start_line: int = 1) -> list[tuple[in
             header_seen = False
             continue
         if not header_seen:
-            # Separator row like | --- | --- |
             if all(re.fullmatch(r":?-{2,}:?", c.replace(" ", "")) for c in cells if c):
                 header_seen = True
                 continue
@@ -181,7 +202,7 @@ def parse_decisions_file(path: Path) -> DecisionLedger:
         if stripped.startswith("## "):
             flush()
             heading = stripped[3:].strip().lower()
-            if "rejected" in heading or "放弃" in heading:
+            if "rejected" in heading or "放弃" in heading or "禁区" in heading and "回流" in heading:
                 current_key = "rejected"
             elif "pending" in heading or "待拍板" in heading:
                 current_key = "pending"
@@ -247,25 +268,47 @@ def parse_decisions_file(path: Path) -> DecisionLedger:
     return ledger
 
 
-def compute_governance_fingerprint(root: Path) -> str:
-    """Compute canonical SHA-256 over governance inputs so stale indexes are caught."""
+def discover_openspec_specs(root: Path) -> list[tuple[str, str]]:
+    """Auto-discover active OpenSpec specs under openspec/specs/*/spec.md so none can be forgotten."""
+    specs_root = root / "openspec" / "specs"
+    if not specs_root.is_dir():
+        return []
+    discovered: list[tuple[str, str]] = []
+    for spec_file in sorted(specs_root.glob("*/spec.md")):
+        cap = spec_file.parent.name
+        title = cap
+        for line in spec_file.read_text(encoding="utf-8", errors="replace").splitlines()[:15]:
+            s = line.strip()
+            if s.startswith("# "):
+                title = s[2:].strip()
+                break
+        discovered.append((cap, title))
+    return discovered
+
+
+def compute_governance_fingerprint(root: Path, guard_dir: str | None = None) -> str:
+    gdir = guard_dir or resolve_guard_dir(root)
     hasher = hashlib.sha256()
-    for rel in ("governance/AUTHORITY.md", "governance/DECISIONS.md", "governance/parity.json"):
+    for name in ("AUTHORITY.md", "DECISIONS.md", "parity.json"):
+        rel = f"{gdir}/{name}"
         p = root / rel
         hasher.update(rel.encode("utf-8"))
         hasher.update(b"\0")
         if p.exists():
-            # Normalize line endings for cross-OS determinism
             normalized = p.read_text(encoding="utf-8").replace("\r\n", "\n")
             hasher.update(normalized.encode("utf-8"))
         hasher.update(b"\0")
+    # Include discovered OpenSpec spec inventory so adding/removing a spec marks TRUTH-INDEX stale
+    for cap, title in discover_openspec_specs(root):
+        hasher.update(f"openspec:{cap}:{title}\0".encode("utf-8"))
     return hasher.hexdigest()
 
 
-def generate_truth_index(root: Path) -> str:
-    authority_path = root / "governance/AUTHORITY.md"
-    decisions_path = root / "governance/DECISIONS.md"
-    parity_path = root / "governance/parity.json"
+def generate_truth_index(root: Path, guard_dir: str | None = None) -> str:
+    gdir = guard_dir or resolve_guard_dir(root)
+    authority_path = root / gdir / "AUTHORITY.md"
+    decisions_path = root / gdir / "DECISIONS.md"
+    parity_path = root / gdir / "parity.json"
 
     authorities = parse_authority_file(authority_path) if authority_path.exists() else []
     ledger = parse_decisions_file(decisions_path) if decisions_path.exists() else DecisionLedger()
@@ -273,7 +316,7 @@ def generate_truth_index(root: Path) -> str:
     if parity_path.exists():
         parity_cfg = json.loads(parity_path.read_text(encoding="utf-8"))
 
-    fp = compute_governance_fingerprint(root)
+    fp = compute_governance_fingerprint(root, gdir)
     active_auth = [a for a in authorities if a.status == "active"]
     active_decisions = sorted(
         [d for d in ledger.decisions if d.status == "active"],
@@ -283,15 +326,15 @@ def generate_truth_index(root: Path) -> str:
     superseded_count = sum(1 for d in ledger.decisions if d.status == "superseded")
 
     out: list[str] = [
-        "# TRUTH INDEX (Machine-Generated — Do Not Edit)",
+        "# TRUTH INDEX (Auto-Generated by rotguard — Do Not Edit)",
         "",
         f"<!-- rotguard:fingerprint={fp} -->",
         f"<!-- rotguard:schema={SCHEMA_VERSION} -->",
         "",
-        "> **Agent 必读入口**：本文件由 `rotguard index` 按时间推翻链自动折叠生成，已过滤 "
-        f"{superseded_count} 条已作废历史决策。开工只认本索引与下列唯一活权威，不要翻旧草稿。",
+        f"> **Agent Entry Point**: Auto-folded by `rotguard index` ({superseded_count} superseded decision(s) filtered out). "
+        "Follow ONLY this index and the active files listed below.",
         "",
-        "## 1. Active Authorities (Single Source of Truth)",
+        "## 1. Active Authorities (Single Living Standard)",
         "",
         "| Category | Live File | Notes |",
         "| --- | --- | --- |",
@@ -307,7 +350,7 @@ def generate_truth_index(root: Path) -> str:
     else:
         out.append("- _(None)_")
 
-    out.extend(["", "## 3. Do Not Reintroduce (Rejected Options)", ""])
+    out.extend(["", "## 3. Do Not Reintroduce (Banned / Rejected)", ""])
     if ledger.rejected:
         for r in ledger.rejected:
             out.append(f"- **{r.id}**: {r.option} — {r.why}")
@@ -321,9 +364,16 @@ def generate_truth_index(root: Path) -> str:
     else:
         out.append("- _(None)_")
 
+    openspec_specs = discover_openspec_specs(root)
+    if openspec_specs:
+        out.extend(["", f"## 5. Active OpenSpec Capabilities ({len(openspec_specs)} Auto-Discovered)", ""])
+        for cap, title in openspec_specs:
+            out.append(f"- **{cap}**: `openspec/specs/{cap}/spec.md` — {title}")
+
     rules = parity_cfg.get("rules", []) if isinstance(parity_cfg, dict) else []
     if rules:
-        out.extend(["", "## 5. Locked Parity Invariants (0-Token Enforced)", ""])
+        sec_num = 6 if openspec_specs else 5
+        out.extend(["", f"## {sec_num}. Locked Code Invariants (0-Token Guarded)", ""])
         for rule in rules:
             rid = rule.get("id", "PAR")
             desc = rule.get("description", "")
@@ -335,13 +385,11 @@ def generate_truth_index(root: Path) -> str:
 
 
 def has_deprecation_marker(doc_path: Path, expected_by: str) -> bool:
-    """Check first 20 lines of a superseded doc for an explicit in-place marker."""
     lines = doc_path.read_text(encoding="utf-8", errors="replace").splitlines()[:20]
     head = "\n".join(lines)
     m = SUPERSEDED_MARKER_RE.search(head)
     if m and m.group(1) == expected_by:
         return True
-    # Also accept readable deprecation banner mentioning exact ID
     if expected_by in head and any(
         token in head.lower() for token in ("superseded", "deprecated", "已作废", "已取代", "已被")
     ):
@@ -349,15 +397,15 @@ def has_deprecation_marker(doc_path: Path, expected_by: str) -> bool:
     return False
 
 
-def gate_authority(root: Path, ledger: DecisionLedger, parity_cfg: dict[str, Any]) -> list[CheckResult]:
+def gate_authority(root: Path, gdir: str, ledger: DecisionLedger, parity_cfg: dict[str, Any]) -> list[CheckResult]:
     results: list[CheckResult] = []
-    auth_path = root / "governance/AUTHORITY.md"
+    auth_path = root / gdir / "AUTHORITY.md"
     if not auth_path.exists():
-        return [CheckResult("Gate 1: Authority", False, "Missing governance/AUTHORITY.md")]
+        return [CheckResult("Gate 1: Authority", False, f"Missing {gdir}/AUTHORITY.md")]
 
     entries = parse_authority_file(auth_path)
     if not entries:
-        return [CheckResult("Gate 1: Authority", False, "No authority rows found in governance/AUTHORITY.md")]
+        return [CheckResult("Gate 1: Authority", False, f"No authority rows found in {gdir}/AUTHORITY.md")]
 
     decision_ids = {d.id for d in ledger.decisions}
     active_by_cat: dict[str, AuthorityEntry] = {}
@@ -397,7 +445,6 @@ def gate_authority(root: Path, ledger: DecisionLedger, parity_cfg: dict[str, Any
                     )
                 )
             else:
-                # Ensure active file does not carry a superseded marker
                 head = "\n".join(target.read_text(encoding="utf-8", errors="replace").splitlines()[:20])
                 if SUPERSEDED_MARKER_RE.search(head):
                     results.append(
@@ -408,7 +455,6 @@ def gate_authority(root: Path, ledger: DecisionLedger, parity_cfg: dict[str, Any
                         )
                     )
         else:
-            # Superseded row checks
             if not entry.superseded_by:
                 results.append(
                     CheckResult(
@@ -432,19 +478,19 @@ def gate_authority(root: Path, ledger: DecisionLedger, parity_cfg: dict[str, Any
                             "Gate 1: Authority",
                             False,
                             f"Stale doc trap: `{entry.path}` is superseded by {entry.superseded_by} "
-                            f"but lacks in-place header marker (run `rotguard mark-superseded`)",
+                            f"but lacks in-place header marker (run `guard.py mark-superseded`)",
                         )
                     )
 
-    # Scan markdown docs for unauthorized <!-- rotguard:authority=Category --> claims
-    scan_dirs = parity_cfg.get("scan_dirs", ["docs", "governance"]) if isinstance(parity_cfg, dict) else ["docs", "governance"]
+    default_scan = ["docs", gdir]
+    scan_dirs = parity_cfg.get("scan_dirs", default_scan) if isinstance(parity_cfg, dict) else default_scan
     for rel_dir in scan_dirs:
         base = root / rel_dir
         if not base.exists():
             continue
         for md_file in sorted(base.rglob("*.md")):
             rel_str = md_file.relative_to(root).as_posix()
-            if rel_str in ("governance/AUTHORITY.md", "governance/TRUTH-INDEX.md"):
+            if rel_str in (f"{gdir}/AUTHORITY.md", f"{gdir}/TRUTH-INDEX.md"):
                 continue
             head = "\n".join(md_file.read_text(encoding="utf-8", errors="replace").splitlines()[:25])
             if SUPERSEDED_MARKER_RE.search(head):
@@ -473,11 +519,11 @@ def gate_authority(root: Path, ledger: DecisionLedger, parity_cfg: dict[str, Any
     return results
 
 
-def gate_decisions(root: Path, ledger: DecisionLedger) -> list[CheckResult]:
+def gate_decisions(root: Path, gdir: str, ledger: DecisionLedger) -> list[CheckResult]:
     results: list[CheckResult] = []
-    dec_path = root / "governance/DECISIONS.md"
+    dec_path = root / gdir / "DECISIONS.md"
     if not dec_path.exists():
-        return [CheckResult("Gate 2: Decisions", False, "Missing governance/DECISIONS.md")]
+        return [CheckResult("Gate 2: Decisions", False, f"Missing {gdir}/DECISIONS.md")]
 
     by_id: dict[str, DecisionEntry] = {}
     all_ids: set[str] = set()
@@ -507,7 +553,6 @@ def gate_decisions(root: Path, ledger: DecisionLedger) -> list[CheckResult]:
             results.append(CheckResult("Gate 2: Decisions", False, f"Duplicate ID in Pending table: {p.id}"))
         all_ids.add(p.id)
 
-    # Bidirectional closure & chronological order
     for d in ledger.decisions:
         if d.status == "active" and d.superseded_by:
             results.append(
@@ -570,7 +615,6 @@ def gate_decisions(root: Path, ledger: DecisionLedger) -> list[CheckResult]:
                     )
                 )
 
-    # Cycle detection on supersedes graph
     visiting: set[str] = set()
     visited: set[str] = set()
 
@@ -592,16 +636,11 @@ def gate_decisions(root: Path, ledger: DecisionLedger) -> list[CheckResult]:
             results.append(CheckResult("Gate 2: Decisions", False, f"Cycle detected in supersedes graph involving {did}"))
             break
 
-    # Check TRUTH-INDEX.md freshness
-    index_path = root / "governance/TRUTH-INDEX.md"
-    expected_fp = compute_governance_fingerprint(root)
+    index_path = root / gdir / "TRUTH-INDEX.md"
+    expected_fp = compute_governance_fingerprint(root, gdir)
     if not index_path.exists():
         results.append(
-            CheckResult(
-                "Gate 2: Decisions",
-                False,
-                "Missing governance/TRUTH-INDEX.md (run `rotguard index`)",
-            )
+            CheckResult("Gate 2: Decisions", False, f"Missing {gdir}/TRUTH-INDEX.md (run `guard.py index`)")
         )
     else:
         index_text = index_path.read_text(encoding="utf-8")
@@ -611,7 +650,7 @@ def gate_decisions(root: Path, ledger: DecisionLedger) -> list[CheckResult]:
                 CheckResult(
                     "Gate 2: Decisions",
                     False,
-                    "Stale governance/TRUTH-INDEX.md fingerprint mismatch (run `rotguard index`)",
+                    f"Stale {gdir}/TRUTH-INDEX.md fingerprint mismatch (run `guard.py index`)",
                 )
             )
 
@@ -688,19 +727,16 @@ def extract_parity_value(file_path: Path, rule: dict[str, Any]) -> tuple[bool, A
 
     if extractor == "contains":
         needle = str(rule["expected"])
-        present = needle in text
-        return True, present, ""
+        return True, needle in text, ""
 
     return False, None, f"Unhandled extractor '{extractor}'"
 
 
 def _strip_comments(code: str, suffix: str) -> str:
-    # Remove block comments /* ... */
     cleaned = re.sub(r"/\*.*?\*/", "", code, flags=re.DOTALL)
     out_lines: list[str] = []
     for line in cleaned.splitlines():
         if suffix in (".py", ".sh", ".yaml", ".yml", ".toml", ".rb"):
-            # Strip # comments not inside quotes (simple heuristic)
             if line.lstrip().startswith("#"):
                 continue
             line = re.sub(r"\s+#.*$", "", line)
@@ -716,13 +752,10 @@ def _match_any_glob(rel_posix: str, globs: list[str]) -> bool:
     for pattern in globs:
         if fnmatch.fnmatch(rel_posix, pattern):
             return True
-        # Handle **/*.ext when file is at top level or nested
         if pattern.startswith("**/") and fnmatch.fnmatch(rel_posix, pattern[3:]):
             return True
-        if "/**/" in pattern:
-            compact = pattern.replace("/**/", "/")
-            if fnmatch.fnmatch(rel_posix, compact):
-                return True
+        if "/**/" in pattern and fnmatch.fnmatch(rel_posix, pattern.replace("/**/", "/")):
+            return True
     return False
 
 
@@ -749,7 +782,6 @@ def symbol_is_referenced(
     exclude_globs: list[str],
     allow_same_file: bool = False,
 ) -> bool:
-    """Anti-cheat check: verify a parity-checked symbol is genuinely used in production code."""
     sym_re = re.compile(rf"\b{re.escape(symbol)}\b")
     def_resolved = def_file.resolve()
     candidates = collect_source_files(root, source_globs, exclude_globs)
@@ -758,7 +790,6 @@ def symbol_is_referenced(
         if cand.resolve() == def_resolved:
             if not allow_same_file:
                 continue
-            # Count occurrences outside simple definition lines
             raw = _strip_comments(cand.read_text(encoding="utf-8", errors="replace"), cand.suffix)
             def_line_re = re.compile(
                 rf"^\s*(?:export\s+)?(?:const|let|var|static\s+let|final|enum|class|struct|interface|type)?\s*"
@@ -776,29 +807,31 @@ def symbol_is_referenced(
     return False
 
 
-def gate_parity_and_anticheat(root: Path, parity_cfg: dict[str, Any]) -> tuple[list[CheckResult], list[CheckResult]]:
+def gate_parity_and_anticheat(
+    root: Path, gdir: str, parity_cfg: dict[str, Any]
+) -> tuple[list[CheckResult], list[CheckResult]]:
     parity_results: list[CheckResult] = []
     anticheat_results: list[CheckResult] = []
 
-    parity_path = root / "governance/parity.json"
+    parity_path = root / gdir / "parity.json"
     if not parity_path.exists():
-        parity_results.append(CheckResult("Gate 3: Parity", True, "No governance/parity.json configured (skipped)"))
+        parity_results.append(CheckResult("Gate 3: Parity", True, f"No {gdir}/parity.json configured (skipped)"))
         anticheat_results.append(CheckResult("Gate 4: Anti-Cheat", True, "No parity rules configured (skipped)"))
         return parity_results, anticheat_results
 
     version = parity_cfg.get("version")
-    if version != SCHEMA_VERSION:
+    if version not in (1, SCHEMA_VERSION):
         parity_results.append(
             CheckResult(
                 "Gate 3: Parity",
                 False,
-                f"parity.json version mismatch: expected {SCHEMA_VERSION}, got {version}",
+                f"parity.json version mismatch: expected {SCHEMA_VERSION} (or 1), got {version}",
             )
         )
         return parity_results, anticheat_results
 
     rules = parity_cfg.get("rules", [])
-    source_globs = parity_cfg.get("source_globs", ["src/**/*", "core/**/*"])
+    source_globs = parity_cfg.get("source_globs", ["src/**/*", "app/**/*", "core/**/*"])
     exclude_globs = parity_cfg.get("exclude_globs", ["**/tests/**", "**/*.test.*", "**/*.spec.*"])
 
     checked_rules = 0
@@ -860,14 +893,73 @@ def gate_parity_and_anticheat(root: Path, parity_cfg: dict[str, Any]) -> tuple[l
                     )
 
     if not parity_results:
-        parity_results.append(
-            CheckResult("Gate 3: Parity", True, f"{checked_rules} spec-code parity rules matched")
-        )
+        parity_results.append(CheckResult("Gate 3: Parity", True, f"{checked_rules} spec-code parity rules matched"))
     if not anticheat_results:
         anticheat_results.append(
             CheckResult("Gate 4: Anti-Cheat", True, f"{checked_refs} parity symbols verified referenced in prod code")
         )
     return parity_results, anticheat_results
+
+
+def gate_openspec(root: Path, parity_cfg: dict[str, Any]) -> list[CheckResult]:
+    """Auto-activated first-class OpenSpec guard when `openspec/` exists in the repo."""
+    openspec_dir = root / "openspec"
+    if not openspec_dir.is_dir():
+        return []
+
+    results: list[CheckResult] = []
+    specs = discover_openspec_specs(root)
+
+    # Check for completed-but-unarchived changes under openspec/changes/
+    changes_dir = openspec_dir / "changes"
+    unarchived_done: list[str] = []
+    if changes_dir.is_dir():
+        for child in sorted(changes_dir.iterdir()):
+            if not child.is_dir() or child.name == "archive" or child.name.startswith("."):
+                continue
+            tasks_file = child / "tasks.md"
+            if not tasks_file.exists():
+                continue
+            text = tasks_file.read_text(encoding="utf-8", errors="replace")
+            checked = len(re.findall(r"^\s*-\s*\[[xX]\]", text, re.MULTILINE))
+            unchecked = len(re.findall(r"^\s*-\s*\[\s\]", text, re.MULTILINE))
+            if checked > 0 and unchecked == 0:
+                unarchived_done.append(child.name)
+
+    for ch in unarchived_done:
+        results.append(
+            CheckResult(
+                "Gate 5: OpenSpec",
+                False,
+                f"Completed change forgot to archive: `openspec/changes/{ch}` (all tasks checked — run `openspec archive {ch}`)",
+            )
+        )
+
+    # Run `openspec validate --all --strict` automatically if CLI is installed (unless disabled)
+    os_cfg = parity_cfg.get("openspec", {}) if isinstance(parity_cfg, dict) else {}
+    run_cli = bool(os_cfg.get("validate_cli", True))
+    if run_cli and shutil.which("openspec"):
+        proc = subprocess.run(
+            ["openspec", "validate", "--all", "--strict"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip()[:400]
+            results.append(
+                CheckResult("Gate 5: OpenSpec", False, "`openspec validate --all --strict` failed", detail)
+            )
+
+    if not results:
+        results.append(
+            CheckResult(
+                "Gate 5: OpenSpec",
+                True,
+                f"{len(specs)} active OpenSpec specs auto-indexed; 0 unarchived completed changes",
+            )
+        )
+    return results
 
 
 def gate_custom(root: Path, parity_cfg: dict[str, Any]) -> list[CheckResult]:
@@ -888,8 +980,9 @@ def gate_custom(root: Path, parity_cfg: dict[str, Any]) -> list[CheckResult]:
 
 
 def run_all_checks(root: Path, skip_custom: bool = False) -> list[CheckResult]:
-    decisions_path = root / "governance/DECISIONS.md"
-    parity_path = root / "governance/parity.json"
+    gdir = resolve_guard_dir(root)
+    decisions_path = root / gdir / "DECISIONS.md"
+    parity_path = root / gdir / "parity.json"
 
     ledger = parse_decisions_file(decisions_path) if decisions_path.exists() else DecisionLedger()
     parity_cfg: dict[str, Any] = {}
@@ -897,23 +990,93 @@ def run_all_checks(root: Path, skip_custom: bool = False) -> list[CheckResult]:
         try:
             parity_cfg = json.loads(parity_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            return [CheckResult("Gate 3: Parity", False, f"Invalid JSON in governance/parity.json: {exc}")]
+            return [CheckResult("Gate 3: Parity", False, f"Invalid JSON in {gdir}/parity.json: {exc}")]
 
     results: list[CheckResult] = []
-    results.extend(gate_authority(root, ledger, parity_cfg))
-    results.extend(gate_decisions(root, ledger))
-    p_res, ac_res = gate_parity_and_anticheat(root, parity_cfg)
+    results.extend(gate_authority(root, gdir, ledger, parity_cfg))
+    results.extend(gate_decisions(root, gdir, ledger))
+    p_res, ac_res = gate_parity_and_anticheat(root, gdir, parity_cfg)
     results.extend(p_res)
     results.extend(ac_res)
+    results.extend(gate_openspec(root, parity_cfg))
     if not skip_custom:
         results.extend(gate_custom(root, parity_cfg))
     return results
 
 
+def install_pre_commit_hook(root: Path, gdir: str) -> tuple[bool, str]:
+    git_dir = root / ".git"
+    if not git_dir.is_dir():
+        return False, "No .git directory found (skipped pre-commit hook)"
+    hooks_dir = git_dir / "hooks"
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook_path = hooks_dir / "pre-commit"
+
+    snippet = (
+        f"{HOOK_BEGIN}\n"
+        f'if [ -f "{gdir}/guard.py" ]; then\n'
+        f'  python3 "{gdir}/guard.py" check || exit 1\n'
+        "fi\n"
+        f"{HOOK_END}\n"
+    )
+
+    if hook_path.exists():
+        existing = hook_path.read_text(encoding="utf-8")
+        if HOOK_BEGIN in existing:
+            return True, "pre-commit hook already installed"
+        updated = existing.rstrip("\n") + "\n\n" + snippet
+        hook_path.write_text(updated, encoding="utf-8")
+    else:
+        hook_path.write_text("#!/usr/bin/env sh\nset -e\n\n" + snippet, encoding="utf-8")
+
+    mode = hook_path.stat().st_mode
+    hook_path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return True, f"Installed auto-brake Git hook at {hook_path.relative_to(root)}"
+
+
+def _auto_guard_agents_block(gdir: str) -> str:
+    return (
+        f"{AGENTS_BEGIN}\n"
+        "## rotguard — Automatic Standard & Repo Guard\n\n"
+        f"1. **Read First**: Before editing code or docs, always read `{gdir}/TRUTH-INDEX.md` (~1.5KB).\n"
+        f"2. **Single Living Standard**: Never follow docs marked `superseded`; trust only `{gdir}/AUTHORITY.md`.\n"
+        "3. **Auto-Maintain on User Direction Change**: When the human explicitly changes scope, overturns an old plan, or kills a feature, "
+        f"automatically update `{gdir}/DECISIONS.md` (with `Supersedes ↔ Superseded By` or `Rejected`), stamp replaced docs dead via "
+        f"`python3 {gdir}/guard.py mark-superseded`, rebuild `{gdir}/TRUTH-INDEX.md` via `python3 {gdir}/guard.py index`, and mention the update in 1 plain sentence.\n"
+        "4. **Red Line (Never Legalize Drift)**: NEVER silently rewrite decisions or `parity.json` to match accidental/drifted code. "
+        "NEVER decide `Pending Decisions` on behalf of the human — stop and ask.\n"
+        f"5. **0-Token Gate Before Commit**: Run `python3 {gdir}/guard.py check` before finishing (also enforced automatically by Git `pre-commit`).\n"
+        f"{AGENTS_END}\n"
+    )
+
+
+def inject_agents_rules(root: Path, gdir: str) -> list[str]:
+    updated_files: list[str] = []
+    block = _auto_guard_agents_block(gdir)
+    agents_path = root / "AGENTS.md"
+    if not agents_path.exists():
+        agents_path.write_text("# Agent Guide\n\n" + block, encoding="utf-8")
+        updated_files.append("AGENTS.md")
+    else:
+        existing = agents_path.read_text(encoding="utf-8")
+        if AGENTS_BEGIN not in existing:
+            agents_path.write_text(existing.rstrip("\n") + "\n\n" + block, encoding="utf-8")
+            updated_files.append("AGENTS.md (appended)")
+
+    claude_path = root / "CLAUDE.md"
+    if claude_path.exists():
+        c_text = claude_path.read_text(encoding="utf-8")
+        if AGENTS_BEGIN not in c_text and "TRUTH-INDEX.md" not in c_text:
+            claude_path.write_text(c_text.rstrip("\n") + "\n\n" + block, encoding="utf-8")
+            updated_files.append("CLAUDE.md (appended)")
+    return updated_files
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    gov_dir = root / "governance"
-    gov_dir.mkdir(parents=True, exist_ok=True)
+    gdir = DEFAULT_GUARD_DIR
+    guard_path = root / gdir
+    guard_path.mkdir(parents=True, exist_ok=True)
     today = dt.date.today().isoformat()
 
     created: list[str] = []
@@ -926,21 +1089,29 @@ def cmd_init(args: argparse.Namespace) -> int:
         target.write_text(content, encoding="utf-8")
         created.append(rel)
 
+    # Copy self into hidden .rotguard/guard.py so the target repo is 100% self-contained
+    self_script = Path(__file__).resolve()
+    dest_script = guard_path / "guard.py"
+    if self_script != dest_script.resolve() and (not dest_script.exists() or args.force):
+        shutil.copy2(self_script, dest_script)
+        dest_script.chmod(dest_script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        created.append(f"{gdir}/guard.py")
+
     write_if_missing(
-        "governance/AUTHORITY.md",
+        f"{gdir}/AUTHORITY.md",
         "# Authority Routing Table\n\n"
         "| Category | Authority Path | Status | Superseded By | Notes |\n"
         "| --- | --- | --- | --- | --- |\n"
-        "| Decision Ledger | `governance/DECISIONS.md` | active | — | Immutable decision chain |\n"
-        "| Parity Contract | `governance/parity.json` | active | — | Machine-checked invariants |\n",
+        f"| Decision Ledger | `{gdir}/DECISIONS.md` | active | — | Living decision timeline & bans |\n"
+        f"| Parity Contract | `{gdir}/parity.json` | active | — | 0-token code invariants |\n",
     )
     write_if_missing(
-        "governance/DECISIONS.md",
-        "# Decision Ledger (ADR)\n\n"
+        f"{gdir}/DECISIONS.md",
+        "# Decision Ledger\n\n"
         "## Active & Superseded Decisions\n\n"
         "| ID | Date | Status | Supersedes | Superseded By | Decision | Rationale |\n"
         "| --- | --- | --- | --- | --- | --- | --- |\n"
-        f"| D-001 | {today} | active | — | — | Adopt rotguard single-source governance | Prevent doc drift and low-signal context rot |\n\n"
+        f"| D-001 | {today} | active | — | — | Enable rotguard standard and 0-token repo guard | Keep AI sessions aligned as the project evolves |\n\n"
         "## Rejected Options (Do Not Reintroduce)\n\n"
         "| ID | Date | Rejected Option | Why Rejected | Related |\n"
         "| --- | --- | --- | --- | --- |\n\n"
@@ -949,13 +1120,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         "| --- | --- | --- | --- |\n",
     )
     write_if_missing(
-        "governance/parity.json",
+        f"{gdir}/parity.json",
         json.dumps(
             {
                 "version": SCHEMA_VERSION,
-                "scan_dirs": ["docs", "governance"],
-                "source_globs": ["src/**/*"],
-                "exclude_globs": ["**/tests/**", "**/*.test.*"],
+                "scan_dirs": ["docs", gdir],
+                "source_globs": ["src/**/*", "app/**/*", "lib/**/*"],
+                "exclude_globs": ["**/tests/**", "**/*.test.*", "**/*.spec.*"],
                 "rules": [],
                 "custom_gates": [],
             },
@@ -965,40 +1136,42 @@ def cmd_init(args: argparse.Namespace) -> int:
         + "\n",
     )
 
-    index_content = generate_truth_index(root)
-    (gov_dir / "TRUTH-INDEX.md").write_text(index_content, encoding="utf-8")
-    created.append("governance/TRUTH-INDEX.md")
+    index_content = generate_truth_index(root, gdir)
+    (guard_path / "TRUTH-INDEX.md").write_text(index_content, encoding="utf-8")
+    created.append(f"{gdir}/TRUTH-INDEX.md")
 
-    agents_snippet = (
-        "# Governance Rules (rotguard)\n\n"
-        "1. Read `governance/TRUTH-INDEX.md` first before editing any code or docs.\n"
-        "2. Never follow documents marked `superseded`; check `governance/AUTHORITY.md` for the single active source.\n"
-        "3. Never decide items in `Pending Decisions` on behalf of the human.\n"
-        "4. Run `python3 core/rotguard.py check` before every commit.\n"
-    )
-    agents_path = root / "AGENTS.md"
-    if not agents_path.exists():
-        agents_path.write_text(agents_snippet, encoding="utf-8")
-        created.append("AGENTS.md")
-    else:
-        print("[INFO] Existing AGENTS.md preserved. Add this block to it if not already present:\n")
-        print(agents_snippet)
+    created.extend(inject_agents_rules(root, gdir))
 
-    print(f"[OK] Initialized rotguard in {root}")
+    hook_msg = ""
+    if not args.no_hook:
+        _, hook_msg = install_pre_commit_hook(root, gdir)
+
+    print(f"[OK] rotguard guard & standard initialized in {root}")
     for rel in created:
         print(f"  + {rel}")
+    if hook_msg:
+        print(f"  * {hook_msg}")
     return 0
+
+
+def cmd_install_hook(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    gdir = resolve_guard_dir(root)
+    ok, msg = install_pre_commit_hook(root, gdir)
+    print(f"[{'OK' if ok else 'WARN'}] {msg}")
+    return 0 if ok else 1
 
 
 def cmd_index(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    content = generate_truth_index(root)
-    index_path = root / "governance/TRUTH-INDEX.md"
+    gdir = resolve_guard_dir(root)
+    content = generate_truth_index(root, gdir)
+    index_path = root / gdir / "TRUTH-INDEX.md"
     if args.check_only:
         if not index_path.exists() or index_path.read_text(encoding="utf-8") != content:
-            print("[FAIL] governance/TRUTH-INDEX.md is out of date. Run `rotguard index`.")
+            print(f"[FAIL] {gdir}/TRUTH-INDEX.md is out of date. Run `guard.py index`.")
             return 1
-        print("[PASS] governance/TRUTH-INDEX.md is up to date.")
+        print(f"[PASS] {gdir}/TRUTH-INDEX.md is up to date.")
         return 0
     index_path.parent.mkdir(parents=True, exist_ok=True)
     index_path.write_text(content, encoding="utf-8")
@@ -1008,6 +1181,7 @@ def cmd_index(args: argparse.Namespace) -> int:
 
 def cmd_mark_superseded(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
+    gdir = resolve_guard_dir(root)
     target = (root / args.file).resolve()
     if not target.exists():
         print(f"[FAIL] File not found: {target}")
@@ -1020,7 +1194,7 @@ def cmd_mark_superseded(args: argparse.Namespace) -> int:
     banner = (
         f"{marker}\n"
         f"> **[DEPRECATED]** This document has been superseded by `{args.by}`. "
-        f"Do not use it as implementation authority; consult `governance/TRUTH-INDEX.md`.\n\n"
+        f"Do not use it as implementation authority; consult `{gdir}/TRUTH-INDEX.md`.\n\n"
     )
     target.write_text(banner + text, encoding="utf-8")
     print(f"[OK] Stamped superseded marker ({args.by}) onto {args.file}")
@@ -1057,10 +1231,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
-def _write_clean_fixture(base: Path) -> None:
+def _write_clean_fixture(base: Path, gdir: str = DEFAULT_GUARD_DIR) -> None:
     (base / "docs").mkdir(parents=True, exist_ok=True)
     (base / "src").mkdir(parents=True, exist_ok=True)
-    (base / "governance").mkdir(parents=True, exist_ok=True)
+    (base / gdir).mkdir(parents=True, exist_ok=True)
 
     (base / "docs/spec-v1.md").write_text(
         "<!-- rotguard:status=superseded by=D-002 -->\n> [DEPRECATED] Superseded by D-002\n# Old Spec\n",
@@ -1075,7 +1249,7 @@ def _write_clean_fixture(base: Path) -> None:
         "import { DAILY_LIMIT } from './config';\nexport function cap(n: number) { return Math.min(n, DAILY_LIMIT); }\n",
         encoding="utf-8",
     )
-    (base / "governance/AUTHORITY.md").write_text(
+    (base / gdir / "AUTHORITY.md").write_text(
         "# Authority\n\n"
         "| Category | Authority Path | Status | Superseded By | Notes |\n"
         "| --- | --- | --- | --- | --- |\n"
@@ -1083,7 +1257,7 @@ def _write_clean_fixture(base: Path) -> None:
         "| Core Spec | `docs/spec-v1.md` | superseded | D-002 | Old spec |\n",
         encoding="utf-8",
     )
-    (base / "governance/DECISIONS.md").write_text(
+    (base / gdir / "DECISIONS.md").write_text(
         "# Decisions\n\n"
         "## Active & Superseded Decisions\n\n"
         "| ID | Date | Status | Supersedes | Superseded By | Decision | Rationale |\n"
@@ -1099,11 +1273,11 @@ def _write_clean_fixture(base: Path) -> None:
         "| --- | --- | --- | --- |\n",
         encoding="utf-8",
     )
-    (base / "governance/parity.json").write_text(
+    (base / gdir / "parity.json").write_text(
         json.dumps(
             {
                 "version": SCHEMA_VERSION,
-                "scan_dirs": ["docs", "governance"],
+                "scan_dirs": ["docs", gdir],
                 "source_globs": ["src/**/*.ts"],
                 "exclude_globs": ["**/*.test.ts"],
                 "rules": [
@@ -1124,7 +1298,7 @@ def _write_clean_fixture(base: Path) -> None:
         ),
         encoding="utf-8",
     )
-    (base / "governance/TRUTH-INDEX.md").write_text(generate_truth_index(base), encoding="utf-8")
+    (base / gdir / "TRUTH-INDEX.md").write_text(generate_truth_index(base, gdir), encoding="utf-8")
 
 
 def cmd_selftest(_: argparse.Namespace) -> int:
@@ -1144,15 +1318,13 @@ def cmd_selftest(_: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
 
-        # 1. Clean baseline must pass
         c1 = root / "clean"
         _write_clean_fixture(c1)
         check_expect("1/7 clean valid repository passes all gates", c1, True)
 
-        # 2. Dual-source active authority must fail
         c2 = root / "dual_auth"
         _write_clean_fixture(c2)
-        (c2 / "governance/AUTHORITY.md").write_text(
+        (c2 / DEFAULT_GUARD_DIR / "AUTHORITY.md").write_text(
             "# Authority\n\n"
             "| Category | Authority Path | Status | Superseded By | Notes |\n"
             "| --- | --- | --- | --- | --- |\n"
@@ -1160,41 +1332,35 @@ def cmd_selftest(_: argparse.Namespace) -> int:
             "| Core Spec | `docs/spec-v1.md` | active | — | Conflict! |\n",
             encoding="utf-8",
         )
-        (c2 / "governance/TRUTH-INDEX.md").write_text(generate_truth_index(c2), encoding="utf-8")
+        (c2 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c2), encoding="utf-8")
         check_expect("2/7 dual active authority fails Gate 1", c2, False)
 
-        # 3. Superseded doc without in-place deprecation header must fail
         c3 = root / "unmarked_stale"
         _write_clean_fixture(c3)
         (c3 / "docs/spec-v1.md").write_text("# Old Spec without marker\n", encoding="utf-8")
         check_expect("3/7 superseded doc missing in-place marker fails Gate 1", c3, False)
 
-        # 4. Broken superseding back-link must fail
         c4 = root / "broken_chain"
         _write_clean_fixture(c4)
-        (c4 / "governance/DECISIONS.md").write_text(
-            (c4 / "governance/DECISIONS.md").read_text(encoding="utf-8").replace("| superseded | — | D-002 |", "| active | — | — |"),
+        dec_path = c4 / DEFAULT_GUARD_DIR / "DECISIONS.md"
+        dec_path.write_text(
+            dec_path.read_text(encoding="utf-8").replace("| superseded | — | D-002 |", "| active | — | — |"),
             encoding="utf-8",
         )
-        (c4 / "governance/TRUTH-INDEX.md").write_text(generate_truth_index(c4), encoding="utf-8")
+        (c4 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c4), encoding="utf-8")
         check_expect("4/7 broken supersedes back-link fails Gate 2", c4, False)
 
-        # 5. Stale TRUTH-INDEX.md must fail
         c5 = root / "stale_index"
         _write_clean_fixture(c5)
-        (c5 / "governance/DECISIONS.md").write_text(
-            (c5 / "governance/DECISIONS.md").read_text(encoding="utf-8") + "\n",
-            encoding="utf-8",
-        )
+        dec5 = c5 / DEFAULT_GUARD_DIR / "DECISIONS.md"
+        dec5.write_text(dec5.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         check_expect("5/7 stale TRUTH-INDEX.md fingerprint fails Gate 2", c5, False)
 
-        # 6. Parity constant drift must fail
         c6 = root / "parity_drift"
         _write_clean_fixture(c6)
         (c6 / "src/config.ts").write_text("export const DAILY_LIMIT = 12;\n", encoding="utf-8")
         check_expect("6/7 spec-code constant drift fails Gate 3", c6, False)
 
-        # 7. Zero-reference dummy constant must fail anti-cheat
         c7 = root / "anticheat"
         _write_clean_fixture(c7)
         (c7 / "src/scheduler.ts").write_text("export function cap(n: number) { return Math.min(n, 99); }\n", encoding="utf-8")
@@ -1208,21 +1374,26 @@ def cmd_selftest(_: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rotguard",
-        description="Low-token anti-rot governance engine for AI-assisted repositories.",
+        description="The Guard & Standard for Vibe Coding (0-token repo guard).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init", help="Scaffold governance/ files and AGENTS.md snippet")
+    p_init = sub.add_parser("init", help="Set up hidden .rotguard/, AGENTS.md auto-rules & Git pre-commit brake")
     p_init.add_argument("--root", default=".", help="Target repository root")
-    p_init.add_argument("--force", action="store_true", help="Overwrite existing governance files")
+    p_init.add_argument("--force", action="store_true", help="Overwrite existing .rotguard files")
+    p_init.add_argument("--no-hook", action="store_true", help="Skip installing Git pre-commit hook")
     p_init.set_defaults(func=cmd_init)
 
-    p_idx = sub.add_parser("index", help="Generate governance/TRUTH-INDEX.md")
+    p_hook = sub.add_parser("install-hook", help="Safely install or chain Git pre-commit auto-brake")
+    p_hook.add_argument("--root", default=".", help="Target repository root")
+    p_hook.set_defaults(func=cmd_install_hook)
+
+    p_idx = sub.add_parser("index", help="Generate .rotguard/TRUTH-INDEX.md")
     p_idx.add_argument("--root", default=".", help="Target repository root")
     p_idx.add_argument("--check-only", action="store_true", help="Verify index freshness without writing")
     p_idx.set_defaults(func=cmd_index)
 
-    p_chk = sub.add_parser("check", help="Run all 0-token governance gates")
+    p_chk = sub.add_parser("check", help="Run all 0-token guard gates")
     p_chk.add_argument("--root", default=".", help="Target repository root")
     p_chk.add_argument("--skip-custom-gates", action="store_true", help="Skip custom_gates in parity.json")
     p_chk.add_argument("--json", action="store_true", help="Output structured JSON")

@@ -21,20 +21,20 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Engine self-test (positive + negative rot traps)
-        run: python3 core/rotguard.py selftest
+      - name: Guard self-test (7 positive + negative rot traps)
+        run: python3 skills/rotguard/scripts/guard.py selftest
 
       - name: Verify TRUTH-INDEX.md freshness
-        run: python3 core/rotguard.py index --check-only
+        run: python3 skills/rotguard/scripts/guard.py index --check-only
 
-      - name: Dogfood 0-token governance gates
-        run: python3 core/rotguard.py check
+      - name: Dogfood 0-token repo guard
+        run: python3 skills/rotguard/scripts/guard.py check
 
-      - name: Verify TypeScript example gates
-        run: python3 core/rotguard.py check --root examples/ts-web-app
+      - name: Verify TypeScript example (hidden .rotguard/)
+        run: python3 skills/rotguard/scripts/guard.py check --root examples/ts-web-app
 
-      - name: Verify Swift extract example gates
-        run: python3 core/rotguard.py check --root examples/xiaolaoshi-extract
+      - name: Verify Swift + OpenSpec example (Gate 1-5)
+        run: python3 skills/rotguard/scripts/guard.py check --root examples/xiaolaoshi-extract
 
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
