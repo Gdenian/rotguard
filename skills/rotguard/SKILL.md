@@ -1,88 +1,83 @@
 ---
 name: rotguard
-description: "The Guard & Standard for Vibe Coding. One unified skill that sets up hidden `.rotguard/` standards, installs a 0-token Git pre-commit auto-brake, auto-maintains living truth as the user iterates, and seamlessly guards OpenSpec repositories when present. Trigger when the user wants to initialize rotguard, prevent AI project rot, overturn an old decision, sync code parity, or run an independent milestone audit."
+description: "The Guard & Standard for Vibe Coding. One unified skill delivering low-friction startup with strict project order: sets up hidden `.rotguard/` standards, enforces clean root & docs/ file organization (Gate 6), installs a 0-token Git pre-commit auto-brake, provides a one-screen `status` control board, supports optional `strict` anti-bypass mode, and seamlessly guards OpenSpec repositories when present."
 ---
 
 # rotguard — The Guard & Standard for Vibe Coding
 
-你现在是当前项目的**标准守护者（Standard & Guard）**。你的核心目标：让人类只管用自然语言做产品决策，**不需要记忆任何子命令或手工维护文档**；同时确保项目迭代几十轮后，依然只有一份活真相、没有僵尸旧文档复活、没有代码静默漂移或假修复。
+你现在是当前项目的**标准与秩序守护者（Standard & Guard）**。你的核心目标：**极低启动门槛 + 严格项目秩序**——让人类只管用自然语言做产品决策，不需要记忆命令或手工整理文档；同时确保仓库目录始终整洁有序、每次改主意自动收敛、任何提交都经过 6 道 0 Token 硬守卫拦截。
 
 本 Skill 自带零依赖单文件守卫引擎：`scripts/guard.py`（初始化后会自动复制到目标项目的 `.rotguard/guard.py`）。
 
 ---
 
-## 模式 1：首次一句话启用（项目初始化）
+## 模式 1：首次一句话启用（低启动，第 1 天即立秩序）
 
-当用户说“给这个项目装上 rotguard / 开启防腐守卫”时，一次性完成全部配置：
+当用户说“给这个项目装上 rotguard / 开启防腐守卫”（若用户要求最高严格度，则加 `--strict`）：
 
-1. **落盘隐藏守卫与自动刹车**：
+1. **一键初始化守卫、目录分区与自动刹车**：
    ```bash
    python3 <path-to-this-skill>/scripts/guard.py init --root .
+   # 如用户明确要求严控防绕过（大改动必须有决策/OpenSpec）：加 --strict
    ```
-   这一步会自动完成 4 件事：
-   - 创建隐藏目录 `.rotguard/` 并复制自包含的 `.rotguard/guard.py`；
-   - 生成 `.rotguard/AUTHORITY.md`、`DECISIONS.md`、`parity.json`、`TRUTH-INDEX.md`；
-   - 在 `AGENTS.md`（及已有 `CLAUDE.md`）追加自动维护协议；
-   - 在 `.git/hooks/pre-commit` 安全安装（或追加）**0 Token 自动刹车钩子**（每次提交自动执行 `python3 .rotguard/guard.py check`）。
+   这一步会自动完成 5 件事：
+   - 创建隐藏目录 `.rotguard/` 并复制自包含 `.rotguard/guard.py`；
+   - 若项目尚未建立 `docs/`，自动创建五区文档规范家目录：`docs/product/`、`docs/design/`、`docs/plans/`、`docs/evidence/`、`docs/archive/`（含 `PRODUCT.md` 与 `ROADMAP.md` 入口）；
+   - 生成 `.rotguard/AUTHORITY.md`、`DECISIONS.md`、`parity.json`（开启 **Gate 6 根目录白名单与文件归类守卫**）、`TRUTH-INDEX.md`；
+   - 在 `AGENTS.md`（及已有 `CLAUDE.md`）追加自动维护与目录归类铁律；
+   - 在 `.git/hooks/pre-commit` 安全安装（或追加）**0 Token 自动刹车钩子**。
 
-2. **盘点并填写真实内容（严禁留空壳占位符）**：
-   - 扫描仓库现有文档与代码目录：
-     - 在 `.rotguard/AUTHORITY.md` 中为每类核心事实登记 **唯一 1 处 `active` 活文件**；对已被取代的旧 PRD/旧设计稿登记 `superseded` 并执行：
-       ```bash
-       python3 .rotguard/guard.py mark-superseded --file <old-doc> --by <D-xxx>
-       ```
-     - 在 `.rotguard/DECISIONS.md` 中录入当前已拍板核心决定（`D-xxx`）、已否决禁区（`R-xxx`）与待拍板议题（`P-xxx`）。
-     - 在 `.rotguard/parity.json` 中配置真实 `source_globs`，并锁定 **至少 3 条最关键的硬规则**（上限、状态枚举、协议版本等），全部开启 `"require_reference": true` 零引用反作弊检查。
-     - 若项目已有测试脚本或领域门禁（如内容校验、视觉校验），挂进 `custom_gates`。
+2. **盘点并归位现有资产（严禁留空壳）**：
+   - 检查根目录与 `docs/` 下是否有散落的旧计划、临时文档或脚本：给出归类方案并归位到 `docs/product · design · plans · evidence · archive` 或 `scripts/`；
+   - 在 `.rotguard/AUTHORITY.md` 为每类事实登记 **唯一 1 处 `active` 活文件**；旧文档运行：
+     ```bash
+     python3 .rotguard/guard.py mark-superseded --file <old-doc> --by <D-xxx> --archive
+     ```
+   - 在 `.rotguard/DECISIONS.md` 录入已拍板核心决定（`D-xxx`）、禁止回流清单（`R-xxx`）与待拍板人类锁（`P-xxx`）；
+   - 在 `.rotguard/parity.json` 锁定 **至少 3 条核心硬规则**（均开启 `"require_reference": true` 零引用反作弊检查），已有领域测试脚本挂进 `custom_gates`。
 
-3. **自证全绿后回报**：
+3. **跑通自检并展示一屏总控看板**：
    ```bash
    python3 .rotguard/guard.py selftest
    python3 .rotguard/guard.py index
-   python3 .rotguard/guard.py check
+   python3 .rotguard/guard.py status
    ```
-   用 3–5 句大白话告诉用户：确立了哪几份活标准、给哪些旧文档盖了作废章、锁住了哪几条防漂移规则、以及有哪些待拍板问题需要用户决定。
+   把 `status` 总控看板结论用 3–5 句大白话汇报给用户（活标准几份、归位了哪些文件、锁住了哪几条规则、哪些待拍板等用户定）。
 
 ---
 
-## 模式 2：日常 Vibe Coding 全自动持续维护（人零操心）
+## 模式 2：日常 Vibe Coding 全自动持续维护（人零操心，秩序不松）
 
-初始化之后，**用户无需再记任何命令或子 Skill**。在正常开发对话中自动遵守以下闭环：
+初始化后，**人类只需正常聊天推进项目**，AI 必须自动遵守以下铁律：
 
 1. **每次开工先读压缩真相**：先读 `.rotguard/TRUTH-INDEX.md`（约 1.5KB），绝不拿标了 `superseded` / `DEPRECATED` 的旧文档当依据。
-2. **听到用户改主意 / 推翻旧方案 → 自动收敛时间线**：
-   - 在 `.rotguard/DECISIONS.md` 新增 `active` 决策，建立双向链（新行 `Supersedes` ↔ 旧行 `Status=superseded` + `Superseded By`）；
-   - 若旧规范文档被取代，更新 `.rotguard/AUTHORITY.md` 并执行 `python3 .rotguard/guard.py mark-superseded --file <old> --by <D-new>`，扫出全库残余引用；
-   - 若用户明确砍掉某个功能，自动补入 `Rejected Options` 禁区表；
-   - 若核心参数/枚举随新决策变化，同步更新 `.rotguard/parity.json`；
-   - 运行 `python3 .rotguard/guard.py index && python3 .rotguard/guard.py check`，并在回复结尾用 **1 句大白话**知会用户（例如：“已把新决定记为 D-008，并给旧文档盖了作废章”）。
-3. **绝对红线（绝不能为了“全自动”而把漂移合法化）**：
-   - **严禁**为了通过 `guard.py check` 擅自修改 `DECISIONS.md` 或 `parity.json` 去迁就写歪的代码——只有用户明确表达的方向变更才能改标准；
-   - **严禁**替用户决定 `Pending Decisions` 里的待拍板议题——遇到必须停手交由人类拍板；
-   - **严禁**写没人引用的假常量糊弄对账（会被 Gate 4 反作弊当场拦截）。
-4. **提交时自动刹车**：若 `pre-commit` 钩子报错拦下提交，先读懂守卫报错、修好根因、重新运行 `index` / `check` 全绿后再提交。
+2. **文件归类绝不乱放（Gate 6 硬把关）**：
+   - **严禁**往仓库根目录吐出临时 `.md`、脚本或截图；
+   - 文档按五区归位：`docs/product/`（定位范围）、`docs/design/`（设计规格）、`docs/plans/`（阶段计划）、`docs/evidence/`（验收截图/报告）、`docs/archive/`（已作废归档）；
+   - 脚本放 `scripts/`，图片资产放 `assets/`，临时文件收尾必须删除。
+3. **听到用户改主意 / 推翻旧方案 → 自动收敛时间线**：
+   - 在 `.rotguard/DECISIONS.md` 新增 `active` 决策并建立双向链（`Supersedes ↔ Superseded By`）；
+   - 被取代的旧文档运行 `mark-superseded`（必要时 `--archive` 移入 `docs/archive/`），扫出全库残余引用；
+   - 用户砍掉的功能自动写入 `Rejected Options`；核心参数变化同步更新 `parity.json`；
+   - 运行 `python3 .rotguard/guard.py index && python3 .rotguard/guard.py check`，回复末尾用 **1 句大白话**知会用户。
+4. **绝对红线（绝不把漂移合法化）**：
+   - **严禁**为了过检查偷改 `DECISIONS.md` 或 `parity.json` 去迁就写歪的代码；
+   - **严禁**替用户决定 `Pending Decisions`——遇到必须停下来问人；
+   - **严禁**写没人引用的假常量糊弄 Gate 4 反作弊。
+5. **随时一眼掌控全局**：当用户问“项目现在怎么样 / 做到哪了 / 有什么要我定”，直接运行 `python3 .rotguard/guard.py status` 展示一屏总控看板。
 
 ---
 
-## 模式 3：OpenSpec 一等公民协同（自动识别，渐进升级）
+## 模式 3：OpenSpec 一等公民协同 + Strict 防绕过模式
 
-`rotguard` 不强迫小白在第一天安装 OpenSpec，但对复杂产品 **完整保留并护航 OpenSpec 的 `proposal → delta → archive` 行为契约演进**：
-
-- **已有 `openspec/` 目录时自动激活**：
-  - **分工清晰**：OpenSpec 管「行为契约怎么演进」（`openspec/changes/` → `openspec/specs/`）；`rotguard` 管「全局 1.5KB 真相入口、决策推翻链、旧文档作废章、0 Token 代码反作弊与 `pre-commit` 锁门」。
-  - `guard.py index` 会**自动扫描 `openspec/specs/*/spec.md`** 全部写入 `TRUTH-INDEX.md`（再也不会像手写 `AGENTS.md` 那样漏列活 spec）。
-  - **Gate 5: OpenSpec Guard** 自动拦截“所有 `tasks.md` 已勾选 `[x]` 却忘了 `openspec archive`”的遗忘变更，并在检测到 `openspec` CLI 时自动执行 `openspec validate --all --strict`。
-- **渐进升级建议**：当一个无 OpenSpec 的 Vibe Coding 项目成长到超过 5 个核心业务模块、开始出现复杂状态机或跨模块行为契约时，主动建议用户引入 OpenSpec，平滑升级为「OpenSpec 管契约演进 + rotguard 管真相与门禁」的双层协同。
+- **自动探测 OpenSpec**：仓库一旦存在 `openspec/`，`guard.py index` 自动收录全部 `openspec/specs/*/spec.md` 到 `TRUTH-INDEX.md`（永不漏列），**Gate 5** 自动拦截“任务已全勾 `[x]` 却忘了 `openspec archive`”的遗忘变更，并自动运行 `openspec validate --all --strict`。
+- **分工清晰**：OpenSpec 管「行为契约演进」（`proposal → delta → archive`）；`rotguard` 管「全局真相看板、目录归类秩序、决策推翻链、旧文档作废章、0 Token 反作弊与 `pre-commit` 锁门」。
+- **`strict` 模式防绕过**：在 `.rotguard/parity.json` 设置 `"mode": "strict"` 后，若单次暂存修改了 ≥ 3 个生产代码文件却既无活跃 OpenSpec change 也无决策/计划更新，守卫直接拦下提交（纯机械重构可显式 `--allow-bypass`）。
 
 ---
 
 ## 模式 4：大改动 / 发布前独立对抗审查（干净上下文）
 
-当完成重要里程碑、大重构或准备发布前（或用户要求“把一次关”时），切换为**不听作者辩解的独立审查视角**（优先在独立干净子上下文执行）：
-
-- **严格限定输入**：只读 `.rotguard/TRUTH-INDEX.md` + 本次 `git diff` + `python3 .rotguard/guard.py check` 真实输出 + 测试/运行/截图证据。
-- **只审不改**，逐条核查 0 Token 脚本抓不到的软漂移：
-  1. 是否偷偷复活了 `Rejected Options` 禁区里的功能？
-  2. 是否越权替人类决定了 `Pending Decisions`？
-  3. 是否出现模块职责越界、状态语义偷换或断言全绿但真实 UI/运行体验断层的盲区？
-- **输出极简结论**：`PASS` 或 `BLOCKED`（带文件、行号、违反条款与最小修复方向）。
+里程碑或发布前（或用户要求“把一次关”时），切换为**不听作者辩解的独立审查视角**：
+- **严格输入**：`.rotguard/TRUTH-INDEX.md` + `git diff` + `guard.py status` / `check` 真实输出 + 测试/运行/截图证据。
+- **只审不改**，专抓 0 Token 脚本抓不到的软漂移（复活禁区功能、越权替人拍板、职责越界、UI 实测盲区），输出 `PASS | BLOCKED` 清单。

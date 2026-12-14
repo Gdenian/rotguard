@@ -1,5 +1,10 @@
 {
   "version": 2,
+  "mode": "guided",
+  "layout": {
+    "enabled": true,
+    "forbid_root_docs_in_docs": true
+  },
   "scan_dirs": [
     "docs",
     ".rotguard"

@@ -14,6 +14,8 @@
 | D-006 | 2026-12-09 | superseded | — | D-008 | v1 仅通过文档模板 `templates/openspec-adapter.md` 弱桥接 OpenSpec | 复杂产品实测证明 OpenSpec 极其关键，仅靠文档桥接仍会漏列活 spec 和忘归档 change |
 | D-007 | 2026-12-09 | active | D-002 | — | 收敛为 1 个自包含 Skill（`skills/rotguard/` 内嵌 `scripts/guard.py`），初始化自动落盘隐藏 `.rotguard/`、注入 `AGENTS.md` 自动维护规则并挂接 Git `pre-commit` 自动刹车 | 把复杂度从人身上拿走，实现“开工一句话、平时零手工维护、提交自动硬拦截” |
 | D-008 | 2026-12-09 | active | D-006 | — | 将 OpenSpec 升级为自动探测的一等公民协同层：`index` 自动收录全部 `openspec/specs/*/spec.md`，新增 Gate 5 拦截已完成却忘归档的 change 并自动调用 `openspec validate` | 保留复杂项目的 OpenSpec 行为契约演进优势，同时对无 OpenSpec 的轻量项目保持 0 依赖 0 噪音 |
+| D-009 | 2026-12-14 | active | — | — | 新增 Gate 6 文件归类与目录卫生守卫（根目录白名单、`docs/` 五区 `product/design/plans/evidence/archive`、禁止散落临时文件，并支持 `mark-superseded --archive`） | 只管文档内容不管目录秩序时，AI 仍会在根目录和 `docs/` 乱扔杂文件导致项目失控 |
+| D-010 | 2026-12-14 | active | — | — | 新增一键 `status` 全局总控看板、`TRUTH-INDEX.md` 顶部总控快照与可选 `strict` 防绕过模式（≥3 个生产文件暂存改动必须关联决策或活跃 OpenSpec change） | 兼顾低启动成本与「小老师」级强把控秩序感，防止大改动绕过规范直接裸提交 |
 
 ## Rejected Options (Do Not Reintroduce)
 

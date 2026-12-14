@@ -45,10 +45,10 @@ Set up rotguard from https://github.com/Gdenian/rotguard (skills/rotguard/SKILL.
 
 You don't need to remember any CLI flags or sub-skills ever again:
 
-1. **Invisible `.rotguard/` + Auto-Rules (`AGENTS.md` / `CLAUDE.md`)**: Every new AI session automatically starts by reading `.rotguard/TRUTH-INDEX.md` (`~1.5KB`) instead of burning tokens on 20 stale docs.
-2. **AI Auto-Maintains Standards as You Iterate**: When you change your mind, kill a feature, or overturn an old design in normal chat, the AI automatically updates `.rotguard/DECISIONS.md`, stamps the replaced doc `DEPRECATED` in-place, rebuilds `TRUTH-INDEX.md`, and tells you in **1 plain sentence**.
-3. **Hard Red Line (Never Legalize Drift)**: The AI is strictly forbidden from quietly rewriting standards to match buggy/drifted code, or deciding `Pending Decisions` without asking you.
-4. **Automatic Git `pre-commit` Brake (`0` Tokens · `0.08s`)**: Every time the AI tries to commit, `.rotguard/guard.py check` runs automatically. If the AI forgot to stamp an old doc, left `TRUTH-INDEX.md` stale, drifted a rule, or planted a fake unused variable, **the commit is blocked automatically** and the AI fixes it before retrying.
+1. **Invisible `.rotguard/` + Clean 5-Zone Docs Home**: `init` creates `docs/{product,design,plans,evidence,archive}/` and `.rotguard/TRUTH-INDEX.md` (`~1.5KB`) so every AI session starts aligned and never dumps random `.md` or scripts into your repo root.
+2. **AI Auto-Maintains Standards as You Iterate**: When you change your mind, kill a feature, or overturn an old design in normal chat, the AI automatically updates `.rotguard/DECISIONS.md`, stamps the replaced doc `DEPRECATED` (optionally `--archive` to `docs/archive/`), rebuilds `TRUTH-INDEX.md`, and tells you in **1 plain sentence**.
+3. **One-Screen Project Control Board (`guard.py status`)**: Anytime you ask *"Where are we? What's waiting on me?"*, `rotguard` prints a single calm dashboard showing gate health, active standards, OpenSpec progress, repo hygiene, and every `Pending Decision` waiting for your call.
+4. **Automatic Git `pre-commit` Brake — 6 Hard Gates (`0` Tokens · `0.08s`)**: Every commit is checked across Authority, Decision Timeline, Code Parity, Zero-Ref Anti-Cheat, OpenSpec (auto-detected), and **Gate 6 Layout Hygiene** (root whitelist + `docs/` taxonomy). Turn on `"mode": "strict"` (or `init --strict`) to also block multi-file (`>=3`) production commits that try to bypass OpenSpec/Decisions!
 
 ---
 
@@ -76,7 +76,9 @@ See [`examples/xiaolaoshi-extract/`](examples/xiaolaoshi-extract/) for a live Sw
 | **When Week-6 Overturns Week-1** | Old specs accumulate; no forced dead-doc stamp | Moves forward well; no supersede graph | Chat/manual sync | **Enforced `Supersedes ↔ Superseded By` + dead-doc stamp** |
 | **Stops Zombie Features & Overreach** | Fresh chat can resurrect killed ideas | Manual doc hygiene | Depends on reviewer memory | **Explicit `Rejected` ban list + `Pending` human-only lock** |
 | **Catches Silent Code Drift & Fake Fixes** | LLM review (costs tokens) | Subagent verify (costs tokens) | Multi-agent review ($$$) | **0-token `pre-commit` guard + Gate 4 Anti-Cheat (`0.08s`)** |
-| **OpenSpec Protection** | Manual | Manual | Manual | **Auto-indexes `openspec/specs/` + Gate 5 unarchived check** |
+| **OpenSpec Protection** | Manual | Manual | Manual | **Auto-indexes `openspec/specs/` + Gate 5 unarchived & `strict` anti-bypass** |
+| **Directory & File Hygiene** | No | No | No | **Built-in Gate 6** (root whitelist + 5-zone `docs/` enforcement) |
+| **Global Project Visibility** | None | Phase state | Logs | **One-command `status` Control Board (health + pending locks)** |
 
 > **Honest boundary:** Hacking a 2-day throwaway script whose requirements won't change? **Skip `rotguard`.** The moment you're building a real product that evolves past Week 2, put `rotguard` at the door.
 
@@ -133,20 +135,24 @@ rotguard/
 <summary><b>🛠️ Manual CLI Reference &amp; <code>parity.json</code> Extractors (For Advanced / CI Users)</b></summary>
 
 ```bash
-# Self-test the guard engine (7 positive + negative rot traps)
+# Self-test the guard engine (9 positive + negative rot traps)
 python3 skills/rotguard/scripts/guard.py selftest
 
-# Initialize hidden .rotguard/, AGENTS.md rules, and Git pre-commit auto-brake
+# Initialize hidden .rotguard/, 5-zone docs/ home, AGENTS.md & Git pre-commit auto-brake
+# Add --strict to block >=3-file prod commits that bypass OpenSpec/Decisions
 python3 skills/rotguard/scripts/guard.py init --root /path/to/your-repo
+
+# One-screen Project Control Board (health, OpenSpec, hygiene & pending human locks)
+python3 .rotguard/guard.py status
 
 # Rebuild .rotguard/TRUTH-INDEX.md (also auto-discovers openspec/specs/*/spec.md)
 python3 .rotguard/guard.py index
 
-# Run all 0-token gates (Gates 1–4 + auto Gate 5 OpenSpec + custom_gates)
+# Run all 0-token gates (Gates 1–6 + custom_gates)
 python3 .rotguard/guard.py check
 
-# Stamp an old document superseded in-place
-python3 .rotguard/guard.py mark-superseded --file docs/old.md --by D-002
+# Stamp an old document dead (add --archive to also move it into docs/archive/)
+python3 .rotguard/guard.py mark-superseded --file docs/design/old.md --by D-002 --archive
 ```
 
 Built-in cross-language `parity.json` extractors (0 external deps): `regex`, `regex_all`, `json_path`, `python_const`, `contains`. Set `"symbol": "<Name>", "require_reference": true` to enable **Gate 4 Zero-Reference Anti-Cheat** (strips comments before checking production references).

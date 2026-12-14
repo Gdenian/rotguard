@@ -45,7 +45,7 @@ class RotguardEngineTests(unittest.TestCase):
             # Fault 2: Superseded old doc missing in-place marker
             f2 = tmp_path / "fault2_unmarked_stale"
             shutil.copytree(src_example, f2)
-            (f2 / "docs/rate-limit-v1.md").write_text("# Old Spec v1\nLimit 120.\n", encoding="utf-8")
+            (f2 / "docs/archive/rate-limit-v1.md").write_text("# Old Spec v1\nLimit 120.\n", encoding="utf-8")
             res2 = rotguard.run_all_checks(f2)
             self.assertTrue(any(not r.passed and "Stale doc trap" in r.message for r in res2))
 
@@ -227,6 +227,96 @@ class RotguardEngineTests(unittest.TestCase):
 
     def test_selftest_subcommand(self) -> None:
         self.assertEqual(rotguard.main(["selftest"]), 0)
+
+    def test_gate6_layout_catches_loose_files_bad_dirs_and_temp_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertEqual(rotguard.main(["init", "--root", str(base), "--no-hook"]), 0)
+            self.assertEqual(rotguard.main(["check", "--root", str(base)]), 0)
+            self.assertTrue((base / "docs/product/PRODUCT.md").exists())
+            self.assertTrue((base / "docs/plans/ROADMAP.md").exists())
+
+            # Loose markdown in repo root
+            (base / "quick-plan.md").write_text("# Stray plan\n", encoding="utf-8")
+            res_md = rotguard.run_all_checks(base)
+            self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "quick-plan.md" in r.message for r in res_md))
+            (base / "quick-plan.md").unlink()
+
+            # Unapproved root directory
+            (base / "temp-work").mkdir()
+            res_dir = rotguard.run_all_checks(base)
+            self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "temp-work" in r.message for r in res_dir))
+            (base / "temp-work").rmdir()
+
+            # Uncategorized doc directly in docs/ (forbid_root_docs_in_docs=true on fresh init)
+            (base / "docs/orphan.md").write_text("# Orphan\n", encoding="utf-8")
+            res_doc = rotguard.run_all_checks(base)
+            self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "docs/orphan.md" in r.message for r in res_doc))
+            (base / "docs/orphan.md").unlink()
+
+            # Forbidden stray temp file
+            (base / "docs/plans/draft.tmp").write_text("tmp", encoding="utf-8")
+            res_tmp = rotguard.run_all_checks(base)
+            self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "draft.tmp" in r.message for r in res_tmp))
+            (base / "docs/plans/draft.tmp").unlink()
+
+            self.assertEqual(rotguard.main(["check", "--root", str(base)]), 0)
+
+    def test_mark_superseded_archive_moves_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            rotguard._write_clean_fixture(base)
+            old_doc = base / "docs/design/old-ui.md"
+            old_doc.parent.mkdir(parents=True, exist_ok=True)
+            old_doc.write_text("# Old UI\n", encoding="utf-8")
+
+            rc = rotguard.main(
+                ["mark-superseded", "--root", str(base), "--file", "docs/design/old-ui.md", "--by", "D-002", "--archive"]
+            )
+            self.assertEqual(rc, 0)
+            self.assertFalse(old_doc.exists())
+            archived = base / "docs/archive/old-ui.md"
+            self.assertTrue(archived.exists())
+            self.assertIn("<!-- rotguard:status=superseded by=D-002 -->", archived.read_text(encoding="utf-8"))
+
+    def test_strict_mode_blocks_multi_file_bypass_and_allows_spec_backed_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=base, check=True, capture_output=True)
+            self.assertEqual(rotguard.main(["init", "--root", str(base), "--strict", "--no-hook"]), 0)
+
+            # Stage 3 production files with NO decision/plan/OpenSpec update -> MUST FAIL
+            (base / "src").mkdir(exist_ok=True)
+            for idx in range(3):
+                f = base / f"src/mod_{idx}.ts"
+                f.write_text(f"export const v{idx} = {idx};\n", encoding="utf-8")
+            subprocess.run(["git", "add", "src/"], cwd=base, check=True, capture_output=True)
+
+            res_block = rotguard.run_all_checks(base)
+            self.assertTrue(
+                any(r.gate == "Gate 5: Strict Mode" and not r.passed and "STRICT BYPASS BLOCKED" in r.message for r in res_block),
+                f"Expected strict bypass block, got: {res_block}",
+            )
+
+            # Explicit --allow-bypass passes for mechanical refactors
+            res_bypass = rotguard.run_all_checks(base, allow_bypass=True)
+            self.assertTrue(all(r.passed for r in res_bypass), f"Expected allow_bypass pass, got: {res_bypass}")
+
+            # Opening an active in-progress OpenSpec change unblocks strict mode cleanly
+            wip = base / "openspec/changes/add-feature/tasks.md"
+            wip.parent.mkdir(parents=True, exist_ok=True)
+            wip.write_text("- [ ] Implement feature\n", encoding="utf-8")
+            cfg = json.loads((base / ".rotguard/parity.json").read_text(encoding="utf-8"))
+            cfg["openspec"] = {"validate_cli": False}
+            (base / ".rotguard/parity.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            (base / ".rotguard/TRUTH-INDEX.md").write_text(rotguard.generate_truth_index(base), encoding="utf-8")
+
+            res_backed = rotguard.run_all_checks(base)
+            self.assertTrue(all(r.passed for r in res_backed), f"Expected spec-backed pass, got: {res_backed}")
+
+    def test_status_control_board_runs_cleanly(self) -> None:
+        self.assertEqual(rotguard.main(["status", "--root", str(ROOT)]), 0)
+        self.assertEqual(rotguard.main(["status", "--root", str(ROOT / "examples/xiaolaoshi-extract"), "--json"]), 0)
 
 
 if __name__ == "__main__":

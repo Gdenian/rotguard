@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "mode": "guided",
   "scan_dirs": [
     "docs",
     ".rotguard"
@@ -11,6 +12,10 @@
     "tests/**",
     "examples/**"
   ],
+  "layout": {
+    "enabled": true,
+    "forbid_root_docs_in_docs": true
+  },
   "rules": [
     {
       "id": "PAR-001",
@@ -76,6 +81,37 @@
         "superseded"
       ],
       "symbol": "VALID_AUTHORITY_STATUSES",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-006",
+      "description": "Guard strictness modes must stay guided or strict (D-010)",
+      "file": "skills/rotguard/scripts/guard.py",
+      "extractor": "python_const",
+      "name": "VALID_MODES",
+      "expected": [
+        "guided",
+        "strict"
+      ],
+      "symbol": "VALID_MODES",
+      "require_reference": true,
+      "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-007",
+      "description": "Standard docs/ taxonomy must stay 5 clean zones (D-009)",
+      "file": "skills/rotguard/scripts/guard.py",
+      "extractor": "python_const",
+      "name": "DEFAULT_DOCS_SUBDIRS",
+      "expected": [
+        "product",
+        "design",
+        "plans",
+        "evidence",
+        "archive"
+      ],
+      "symbol": "DEFAULT_DOCS_SUBDIRS",
       "require_reference": true,
       "allow_same_file_reference": true
     }

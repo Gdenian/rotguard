@@ -45,10 +45,10 @@
 
 后续你**不需要记住任何命令或子 Skill**，正常 Vibe Coding 即可：
 
-1. **隐藏 `.rotguard/` + 自动首读**：每次新开对话，AI 自动先读 `.rotguard/TRUTH-INDEX.md`（约 1.5KB），不再翻几十份旧文档烧 Token。
-2. **你一改主意，AI 自动维护标准**：只要你在正常聊天里推翻了旧方案、砍了某功能或改了核心规则，AI 自动更新 `.rotguard/DECISIONS.md`、给旧文档就地盖上「已作废」章、重建 `TRUTH-INDEX.md`，并在回复结尾用 **1 句大白话**知会你。
-3. **绝不把漂移合法化的铁红线**：AI **严禁**为了过检查擅自修改标准去迁就写歪的代码，也**严禁**替你决定 `Pending Decisions` 里的待拍板问题。
-4. **Git `pre-commit` 自动刹车（0 Token · 0.08 秒）**：每次 AI 提交代码前，守卫自动体检。如果 AI 偷懒忘了盖作废章、忘了重建索引、把代码改漂移或写了假常量，**提交直接被自动弹回**，AI 自己修完才能提交——全程人类零操心。
+1. **隐藏 `.rotguard/` + 五区目录秩序**：初始化自动建立清晰的 `docs/{product,design,plans,evidence,archive}/` 家目录与 `TRUTH-INDEX.md`（约 1.5KB），**Gate 6 根目录白名单**从第 1 天就拦住 AI 往根目录乱扔杂文档、脚本和截图。
+2. **你一改主意，AI 自动维护标准**：只要你在正常聊天里推翻旧方案、砍掉某功能或改了核心规则，AI 自动更新 `.rotguard/DECISIONS.md`、给旧文档盖作废章（可加 `--archive` 一键归档到 `docs/archive/`）、重建 `TRUTH-INDEX.md`，并在回复结尾用 **1 句大白话**知会你。
+3. **一屏全局总控看板（`guard.py status`）**：随时问一句“项目现在怎么样 / 有什么等我拍板”，1 秒打印一屏极简总控台——6 道门禁健康度、活标准、OpenSpec 进展、目录卫生和所有 `Pending` 人类待拍板事项一目了然。
+4. **Git `pre-commit` 自动刹车 — 6 道硬守卫（0 Token · 0.08 秒）**：每次提交自动过 6 关（活权威、时间链、代码对账、零引用反作弊、OpenSpec 忘归档、文件归类白名单）。开启 `"mode": "strict"`（或 `init --strict`）后，单次改 ≥3 个生产代码文件却绕过 OpenSpec/决策的裸提交也会被当场拦回！
 
 ---
 
@@ -76,7 +76,9 @@
 | **第 6 周推翻第 1 周方案时** | 旧设计稿越攒越多，不强制标废 | 擅长往前推进，缺推翻链校验 | 靠聊天/人工同步 | **强制双向推翻链 + 旧文档就地盖作废章** |
 | **防僵尸功能复活与越权** | 新对话仍可能写回已砍点子 | 靠人工记着约束 | 依赖审查 Agent 记忆 | **专设 `Rejected` 禁区 + `Pending` 人类锁** |
 | **防代码漂移与假修复** | 靠 LLM 审查（烧 Token） | 靠子 Agent 验收（烧 Token） | 多 Agent 审查（烧钱） | **0 Token `pre-commit` 自动刹车 + Gate 4 反作弊** |
-| **OpenSpec 护航** | 手动 | 手动 | 手动 | **自动索引全部活 Spec + Gate 5 防忘归档** |
+| **OpenSpec 护航** | 手动 | 手动 | 手动 | **自动索引全部活 Spec + Gate 5 防忘归档与 `strict` 防绕过** |
+| **目录与文件归类秩序** | 无 | 无 | 无 | **内置 Gate 6 根目录白名单 + `docs/` 五区强约束** |
+| **全局项目掌控感** | 无 | 阶段进度 | 零散日志 | **一键 `status` 全局总控看板（健康度 + 待拍板人类锁）** |
 
 > **说句实在话**：如果你只是做一个 **2 天用完就扔的一次性小脚本**，直接用 Superpowers 或 GSD 就够了，**不需要装 `rotguard`**。只要你在做一个会持续演进超过两周的真实产品，越早请守卫站门口，越不会在第 3 周崩溃。
 
@@ -133,20 +135,24 @@ rotguard/
 <summary><b>🛠️ 进阶手动命令行与 <code>parity.json</code> 抽取器参考（点击展开）</b></summary>
 
 ```bash
-# 引擎内置 7 个正反例自检（证明守卫本身没坏）
+# 引擎内置 9 个正反例自检（证明 6 关守卫本身没坏）
 python3 skills/rotguard/scripts/guard.py selftest
 
-# 初始化隐藏 .rotguard/、AGENTS.md 自动规则与 Git pre-commit 自动刹车
+# 初始化隐藏 .rotguard/、五区 docs/、AGENTS.md 自动规则与 Git pre-commit 自动刹车
+# 加 --strict 开启严控模式（≥3 个生产文件改动不得绕过 OpenSpec/决策）
 python3 skills/rotguard/scripts/guard.py init --root /path/to/your-repo
+
+# 一屏全局总控看板（6 关健康度、OpenSpec、目录卫生与待拍板清单）
+python3 .rotguard/guard.py status
 
 # 重建 .rotguard/TRUTH-INDEX.md（若含 openspec/ 会自动收录全部活 spec）
 python3 .rotguard/guard.py index
 
-# 手动跑全量 0 Token 门禁（Gates 1–4 + 自动 Gate 5 OpenSpec + custom_gates）
+# 手动跑全量 0 Token 门禁（Gates 1–6 + custom_gates）
 python3 .rotguard/guard.py check
 
-# 一键给旧文档顶部盖上作废章
-python3 .rotguard/guard.py mark-superseded --file docs/old.md --by D-002
+# 一键给旧文档盖上作废章（加 --archive 顺手归档到 docs/archive/）
+python3 .rotguard/guard.py mark-superseded --file docs/design/old.md --by D-002 --archive
 ```
 
 内置 5 类跨语言零依赖抽取器：`regex`、`regex_all`、`json_path`、`python_const`、`contains`。配置 `"symbol": "<符号名>", "require_reference": true` 即开启 **Gate 4 零引用反作弊**（先剥除注释再检查生产代码引用）。
