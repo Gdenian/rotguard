@@ -54,6 +54,9 @@ VALID_DECISION_STATUSES = ("active", "superseded")
 VALID_AUTHORITY_STATUSES = ("active", "superseded")
 VALID_MODES = ("guided", "strict")
 DEFAULT_STRICT_BYPASS_THRESHOLD = 3
+DEFAULT_STRICT_BYPASS_LINES = 200
+DEFAULT_PLAN_MAX_LINES = 600
+DEFAULT_PLAN_MAX_UNCHECKED_ZERO_DONE = 20
 
 DEFAULT_ROOT_ALLOWED_FILES = (
     "README.md",
@@ -599,6 +602,51 @@ def gate_authority(root: Path, gdir: str, ledger: DecisionLedger, parity_cfg: di
                         )
                     )
 
+    # Cross-doc contradiction guard: scan active authority docs + AGENTS.md/CLAUDE.md for banned legacy terms
+    forbid_rules = parity_cfg.get("active_docs_forbid", []) if isinstance(parity_cfg, dict) else []
+    if forbid_rules:
+        scan_targets: list[Path] = []
+        seen_paths: set[Path] = set()
+        default_excluded = {f"{gdir}/DECISIONS.md", f"{gdir}/parity.json", f"{gdir}/AUTHORITY.md", f"{gdir}/TRUTH-INDEX.md"}
+        for a in active_by_cat.values():
+            if a.path in default_excluded:
+                continue
+            p = (root / a.path).resolve()
+            if p.is_file() and p not in seen_paths:
+                seen_paths.add(p)
+                scan_targets.append(p)
+        for root_guide in ("AGENTS.md", "CLAUDE.md"):
+            p = (root / root_guide).resolve()
+            if p.is_file() and p not in seen_paths:
+                seen_paths.add(p)
+                scan_targets.append(p)
+
+        for frule in forbid_rules:
+            fid = frule.get("id", "DOC")
+            term = str(frule.get("term", ""))
+            if not term:
+                continue
+            reason = str(frule.get("reason", "forbidden legacy term"))
+            use_regex = bool(frule.get("regex", False))
+            excl = list(frule.get("exclude", []))
+            for target_file in scan_targets:
+                rel_str = target_file.relative_to(root.resolve()).as_posix()
+                if excl and _match_any_glob(rel_str, excl):
+                    continue
+                lines = target_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                for line_no, line in enumerate(lines, start=1):
+                    hit = bool(re.search(term, line)) if use_regex else (term in line)
+                    if hit:
+                        results.append(
+                            CheckResult(
+                                "Gate 1: Authority",
+                                False,
+                                f"{fid} doc contradiction in `{rel_str}:{line_no}`: "
+                                f"legacy term `{term}` still present ({reason})",
+                            )
+                        )
+                        break
+
     if not results:
         results.append(
             CheckResult(
@@ -1017,7 +1065,24 @@ def gate_openspec(root: Path, parity_cfg: dict[str, Any]) -> list[CheckResult]:
     specs = discover_openspec_specs(root)
 
     # Check for completed-but-unarchived changes under openspec/changes/
-    _, unarchived_done = discover_openspec_changes(root)
+    in_progress, unarchived_done = discover_openspec_changes(root)
+    archive_dir = openspec_dir / "changes" / "archive"
+    archived_cnt = (
+        sum(1 for c in archive_dir.iterdir() if c.is_dir() and not c.name.startswith("."))
+        if archive_dir.is_dir()
+        else 0
+    )
+
+    if len(specs) == 0 and len(in_progress) == 0 and len(unarchived_done) == 0 and archived_cnt == 0:
+        results.append(
+            CheckResult(
+                "Gate 5: OpenSpec",
+                False,
+                "Empty OpenSpec shell detected: `openspec/` has 0 specs and 0 changes "
+                "(create real specs/changes or remove `openspec/` to avoid dual-track confusion)",
+            )
+        )
+        return results
 
     for ch in unarchived_done:
         results.append(
@@ -1130,6 +1195,30 @@ def gate_layout(root: Path, gdir: str, parity_cfg: dict[str, Any]) -> list[Check
                     )
                 )
 
+    # Zombie / bloated active plan detection under docs/plans/
+    plans_dir = root / "docs" / "plans"
+    if plans_dir.is_dir():
+        max_lines = int(layout_cfg.get("plan_max_lines", DEFAULT_PLAN_MAX_LINES))
+        max_unchecked = int(layout_cfg.get("plan_max_unchecked_zero_done", DEFAULT_PLAN_MAX_UNCHECKED_ZERO_DONE))
+        for plan_file in sorted(plans_dir.glob("*.md")):
+            text = plan_file.read_text(encoding="utf-8", errors="replace")
+            head = "\n".join(text.splitlines()[:20])
+            if SUPERSEDED_MARKER_RE.search(head):
+                continue
+            line_cnt = len(text.splitlines())
+            checked = len(re.findall(r"^\s*-\s*\[[xX]\]", text, re.MULTILINE))
+            unchecked = len(re.findall(r"^\s*-\s*\[\s\]", text, re.MULTILINE))
+            rel_plan = plan_file.relative_to(root).as_posix()
+            if line_cnt > max_lines or (unchecked >= max_unchecked and checked == 0):
+                results.append(
+                    CheckResult(
+                        "Gate 6: Layout",
+                        False,
+                        f"Zombie/bloated active plan `{rel_plan}` ({line_cnt} lines, {unchecked} unchecked / {checked} checked) "
+                        "— update progress, split, or archive via `guard.py mark-superseded --archive`",
+                    )
+                )
+
     if forbidden_patterns:
         for p in sorted(root.rglob("*")):
             if not p.is_file():
@@ -1176,30 +1265,44 @@ def gate_strict_bypass(
         return []
 
     proc = subprocess.run(
-        ["git", "diff", "--cached", "--name-only"],
+        ["git", "diff", "--cached", "--numstat"],
         cwd=root,
         capture_output=True,
         text=True,
     )
     if proc.returncode != 0:
         return []
-    staged = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    staged: list[str] = []
+    churn_by_file: dict[str, int] = {}
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        add_s, del_s, fname = parts[0], parts[1], parts[2].strip()
+        if not fname:
+            continue
+        staged.append(fname)
+        churn = (int(add_s) if add_s.isdigit() else 0) + (int(del_s) if del_s.isdigit() else 0)
+        churn_by_file[fname] = churn
     if not staged:
         return [CheckResult("Gate 5: Strict Mode", True, "Strict mode active (0 staged prod files)")]
 
     source_globs = parity_cfg.get("source_globs", ["src/**/*", "app/**/*", "core/**/*"])
     exclude_globs = parity_cfg.get("exclude_globs", ["**/tests/**", "**/*.test.*", "**/*.spec.*"])
-    threshold = int(parity_cfg.get("strict_bypass_threshold", DEFAULT_STRICT_BYPASS_THRESHOLD))
+    file_threshold = int(parity_cfg.get("strict_bypass_threshold", DEFAULT_STRICT_BYPASS_THRESHOLD))
+    line_threshold = int(parity_cfg.get("strict_bypass_lines_threshold", DEFAULT_STRICT_BYPASS_LINES))
 
     staged_prod = [
         f for f in staged if _match_any_glob(f, source_globs) and not _match_any_glob(f, exclude_globs)
     ]
-    if len(staged_prod) < threshold:
+    staged_prod_lines = sum(churn_by_file.get(f, 0) for f in staged_prod)
+    if len(staged_prod) < file_threshold and staged_prod_lines < line_threshold:
         return [
             CheckResult(
                 "Gate 5: Strict Mode",
                 True,
-                f"Strict mode active ({len(staged_prod)}/{threshold} staged prod files — below bypass threshold)",
+                f"Strict mode active ({len(staged_prod)}/{file_threshold} files, "
+                f"{staged_prod_lines}/{line_threshold} lines — below bypass threshold)",
             )
         ]
 
@@ -1219,7 +1322,7 @@ def gate_strict_bypass(
             CheckResult(
                 "Gate 5: Strict Mode",
                 True,
-                f"Strict mode verified: {len(staged_prod)} staged prod files backed by active spec/decision",
+                f"Strict mode verified: {len(staged_prod)} prod file(s) / {staged_prod_lines} lines backed by active spec/decision",
             )
         ]
 
@@ -1227,8 +1330,9 @@ def gate_strict_bypass(
         CheckResult(
             "Gate 5: Strict Mode",
             False,
-            f"STRICT BYPASS BLOCKED: {len(staged_prod)} prod files staged (>= {threshold}) with no active OpenSpec change "
-            f"or decision/plan update (record a decision, open a change, or pass --allow-bypass for mechanical refactors)",
+            f"STRICT BYPASS BLOCKED: {len(staged_prod)} prod file(s) / {staged_prod_lines} lines staged "
+            f"(limits: >={file_threshold} files or >={line_threshold} lines) with no active OpenSpec change "
+            "or decision/plan update (record a decision, open a change, or pass --allow-bypass for mechanical refactors)",
         )
     ]
 
@@ -1348,6 +1452,46 @@ def inject_agents_rules(root: Path, gdir: str) -> list[str]:
     return updated_files
 
 
+def detect_test_gate(root: Path) -> dict[str, str] | None:
+    """Auto-detect common project test runners so users don't forget to enforce tests."""
+    if (root / "Package.swift").exists():
+        return {"name": "swift-test", "command": "swift test"}
+    if (root / "ios/Package.swift").exists():
+        return {"name": "swift-test", "command": "cd ios && swift test"}
+    if (root / "Cargo.toml").exists():
+        return {"name": "cargo-test", "command": "cargo test"}
+    if (root / "go.mod").exists():
+        return {"name": "go-test", "command": "go test ./..."}
+    pkg = root / "package.json"
+    if pkg.exists():
+        try:
+            scripts = json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})
+            test_cmd = str(scripts.get("test", ""))
+            if test_cmd and "no test specified" not in test_cmd.lower():
+                return {"name": "npm-test", "command": "npm test"}
+        except json.JSONDecodeError:
+            pass
+    if (root / "tests").is_dir() and any((root / "tests").glob("test_*.py")):
+        return {"name": "python-tests", "command": "python3 -m unittest discover -s tests"}
+    return None
+
+
+def is_guard_untracked(root: Path, gdir: str) -> bool:
+    """Return True if inside a Git repo with commits, yet <gdir>/DECISIONS.md is untracked."""
+    if not (root / ".git").is_dir():
+        return False
+    head = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True, text=True)
+    if head.returncode != 0:
+        return False
+    tracked = subprocess.run(
+        ["git", "ls-files", f"{gdir}/DECISIONS.md"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    return tracked.returncode == 0 and not tracked.stdout.strip()
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     gdir = DEFAULT_GUARD_DIR
@@ -1441,6 +1585,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                     "forbidden_patterns": list(DEFAULT_FORBIDDEN_PATTERNS),
                 },
                 "rules": [],
+                "active_docs_forbid": [],
                 "custom_gates": [],
             },
             indent=2,
@@ -1459,11 +1604,17 @@ def cmd_init(args: argparse.Namespace) -> int:
     if not args.no_hook:
         _, hook_msg = install_pre_commit_hook(root, gdir)
 
+    detected_test = detect_test_gate(root)
     print(f"[OK] rotguard guard & standard initialized in {root} (mode={mode})")
     for rel in created:
         print(f"  + {rel}")
     if hook_msg:
         print(f"  * {hook_msg}")
+    if detected_test:
+        print(
+            f"  ! Detected test runner `{detected_test['command']}` — add it to {gdir}/parity.json `custom_gates` "
+            "to enforce tests on every commit."
+        )
     return 0
 
 
@@ -1495,8 +1646,18 @@ def cmd_status(args: argparse.Namespace) -> int:
     os_specs = discover_openspec_specs(root)
     os_wip, os_unarchived = discover_openspec_changes(root)
     rules = parity_cfg.get("rules", []) if isinstance(parity_cfg, dict) else []
+    forbid_doc_rules = parity_cfg.get("active_docs_forbid", []) if isinstance(parity_cfg, dict) else []
+    custom_gates = parity_cfg.get("custom_gates", []) if isinstance(parity_cfg, dict) else []
     anticheat_cnt = sum(1 for r in rules if r.get("require_reference"))
     layout_ok = all(r.passed for r in results if r.gate == "Gate 6: Layout")
+    untracked_guard = is_guard_untracked(root, gdir)
+    detected_test = detect_test_gate(root) if not custom_gates else None
+    warnings: list[str] = []
+    if untracked_guard:
+        warnings.append(f"{gdir}/ is NOT committed to Git yet (commit {gdir}/ & AGENTS.md so the guard persists)")
+    if not custom_gates:
+        hint = f" (detected: `{detected_test['command']}`)" if detected_test else ""
+        warnings.append(f"No automated test/custom gate configured in {gdir}/parity.json{hint}")
 
     if args.json:
         payload = {
@@ -1511,7 +1672,11 @@ def cmd_status(args: argparse.Namespace) -> int:
             "openspec": {"specs": len(os_specs), "in_progress": os_wip, "unarchived_done": os_unarchived},
             "parity_rules": len(rules),
             "anticheat_rules": anticheat_cnt,
+            "doc_forbid_rules": len(forbid_doc_rules),
+            "custom_gates": [cg.get("name", "custom") for cg in custom_gates],
+            "guard_committed": not untracked_guard,
             "layout_clean": layout_ok,
+            "warnings": warnings,
             "pending": [
                 {"id": p.id, "topic": p.topic, "options": p.options, "blocking": p.blocking}
                 for p in ledger.pending
@@ -1523,21 +1688,32 @@ def cmd_status(args: argparse.Namespace) -> int:
 
     health_str = (
         f"ALL GATES PASSED ({passed_cnt}/{len(results)} green · 0 token)"
-        if not failed
-        else f"ATTENTION NEEDED ({len(failed)} issue(s) across {len(results)} checks)"
+        if not failed and not warnings
+        else (
+            f"GATES GREEN WITH {len(warnings)} WARNING(S) ({passed_cnt}/{len(results)} passed)"
+            if not failed
+            else f"ATTENTION NEEDED ({len(failed)} issue(s) across {len(results)} checks)"
+        )
     )
+    gate_names = ", ".join(cg.get("name", "custom") for cg in custom_gates)
     print("=" * 64)
     print("  rotguard PROJECT CONTROL BOARD")
     print("=" * 64)
     print(f"  Repo             : {root.name}  ({gdir}/ · mode={mode})")
     print(f"  Health           : {health_str}")
     print("-" * 64)
-    print(f"  Living Standards : {len(active_auth)} active authorities")
+    print(f"  Living Standards : {len(active_auth)} active authorities ({len(forbid_doc_rules)} legacy-term bans)")
     print(f"  Decision Ledger  : {len(active_dec)} active · {sup_dec_cnt} superseded · {len(ledger.rejected)} banned")
     print(f"  OpenSpec         : {len(os_specs)} specs · {len(os_wip)} in-progress · {len(os_unarchived)} unarchived-done")
     print(f"  Code Invariants  : {len(rules)} locked rules ({anticheat_cnt} anti-cheat protected)")
+    print(f"  Test Gates       : {f'{len(custom_gates)} active ({gate_names})' if custom_gates else 'NONE configured ⚠️'}")
     print(f"  Repo Hygiene     : {'Clean (root & docs/ organized)' if layout_ok else 'Violations found (see below)'}")
     print("-" * 64)
+    if warnings:
+        print("  WARNINGS (Fix to avoid false-green confidence):")
+        for w in warnings:
+            print(f"    [WARN] {w}")
+        print("-" * 64)
     if ledger.pending:
         print(f"  HUMAN ACTION NEEDED ({len(ledger.pending)} Pending Decision(s)):")
         for p in ledger.pending:
@@ -1740,7 +1916,7 @@ def cmd_selftest(_: argparse.Namespace) -> int:
 
         c1 = root / "clean"
         _write_clean_fixture(c1)
-        check_expect("1/9 clean valid repository passes all gates", c1, True)
+        check_expect("1/12 clean valid repository passes all gates", c1, True)
 
         c2 = root / "dual_auth"
         _write_clean_fixture(c2)
@@ -1753,12 +1929,12 @@ def cmd_selftest(_: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         (c2 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c2), encoding="utf-8")
-        check_expect("2/9 dual active authority fails Gate 1", c2, False)
+        check_expect("2/12 dual active authority fails Gate 1", c2, False)
 
         c3 = root / "unmarked_stale"
         _write_clean_fixture(c3)
         (c3 / "docs/spec-v1.md").write_text("# Old Spec without marker\n", encoding="utf-8")
-        check_expect("3/9 superseded doc missing in-place marker fails Gate 1", c3, False)
+        check_expect("3/12 superseded doc missing in-place marker fails Gate 1", c3, False)
 
         c4 = root / "broken_chain"
         _write_clean_fixture(c4)
@@ -1768,33 +1944,53 @@ def cmd_selftest(_: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         (c4 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c4), encoding="utf-8")
-        check_expect("4/9 broken supersedes back-link fails Gate 2", c4, False)
+        check_expect("4/12 broken supersedes back-link fails Gate 2", c4, False)
 
         c5 = root / "stale_index"
         _write_clean_fixture(c5)
         dec5 = c5 / DEFAULT_GUARD_DIR / "DECISIONS.md"
         dec5.write_text(dec5.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-        check_expect("5/9 stale TRUTH-INDEX.md fingerprint fails Gate 2", c5, False)
+        check_expect("5/12 stale TRUTH-INDEX.md fingerprint fails Gate 2", c5, False)
 
         c6 = root / "parity_drift"
         _write_clean_fixture(c6)
         (c6 / "src/config.ts").write_text("export const DAILY_LIMIT = 12;\n", encoding="utf-8")
-        check_expect("6/9 spec-code constant drift fails Gate 3", c6, False)
+        check_expect("6/12 spec-code constant drift fails Gate 3", c6, False)
 
         c7 = root / "anticheat"
         _write_clean_fixture(c7)
         (c7 / "src/scheduler.ts").write_text("export function cap(n: number) { return Math.min(n, 99); }\n", encoding="utf-8")
-        check_expect("7/9 zero-reference dummy constant fails Gate 4 (Anti-Cheat)", c7, False)
+        check_expect("7/12 zero-reference dummy constant fails Gate 4 (Anti-Cheat)", c7, False)
 
         c8 = root / "loose_root"
         _write_clean_fixture(c8)
         (c8 / "random-notes.md").write_text("# Stray doc in root\n", encoding="utf-8")
-        check_expect("8/9 loose markdown file in repo root fails Gate 6 (Layout)", c8, False)
+        check_expect("8/12 loose markdown file in repo root fails Gate 6 (Layout)", c8, False)
 
         c9 = root / "bad_docs_subdir"
         _write_clean_fixture(c9)
         (c9 / "docs/misc-junk").mkdir(parents=True, exist_ok=True)
-        check_expect("9/9 unapproved docs/ subdirectory fails Gate 6 (Layout)", c9, False)
+        check_expect("9/12 unapproved docs/ subdirectory fails Gate 6 (Layout)", c9, False)
+
+        c10 = root / "doc_contradiction"
+        _write_clean_fixture(c10)
+        cfg10 = json.loads((c10 / DEFAULT_GUARD_DIR / "parity.json").read_text(encoding="utf-8"))
+        cfg10["active_docs_forbid"] = [{"id": "DOC-001", "term": "Limit is 6", "reason": "test legacy ban"}]
+        (c10 / DEFAULT_GUARD_DIR / "parity.json").write_text(json.dumps(cfg10, indent=2), encoding="utf-8")
+        (c10 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c10), encoding="utf-8")
+        check_expect("10/12 banned legacy term in active doc fails Gate 1", c10, False)
+
+        c11 = root / "empty_openspec"
+        _write_clean_fixture(c11)
+        (c11 / "openspec/specs").mkdir(parents=True, exist_ok=True)
+        (c11 / "openspec/changes").mkdir(parents=True, exist_ok=True)
+        check_expect("11/12 empty openspec/ shell fails Gate 5", c11, False)
+
+        c12 = root / "zombie_plan"
+        _write_clean_fixture(c12)
+        (c12 / "docs/plans").mkdir(parents=True, exist_ok=True)
+        (c12 / "docs/plans/old-2.0.md").write_text("\n".join(f"- [ ] Task {i}" for i in range(25)) + "\n", encoding="utf-8")
+        check_expect("12/12 zombie unchecked active plan fails Gate 6", c12, False)
 
     all_ok = all(ok for _, ok in cases)
     print(f"\nSELFTEST SUMMARY: {sum(1 for _, ok in cases if ok)}/{len(cases)} passed")

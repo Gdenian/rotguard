@@ -34,7 +34,9 @@ description: "The Guard & Standard for Vibe Coding. One unified skill delivering
      python3 .rotguard/guard.py mark-superseded --file <old-doc> --by <D-xxx> --archive
      ```
    - 在 `.rotguard/DECISIONS.md` 录入已拍板核心决定（`D-xxx`）、禁止回流清单（`R-xxx`）与待拍板人类锁（`P-xxx`）；
-   - 在 `.rotguard/parity.json` 锁定 **至少 3 条核心硬规则**（均开启 `"require_reference": true` 零引用反作弊检查），已有领域测试脚本挂进 `custom_gates`。
+   - 在 `.rotguard/parity.json` 锁定 **至少 3 条核心硬规则**（均开启 `"require_reference": true` 零引用反作弊检查）；若已推翻旧设计/旧色值，把废弃词加入 `active_docs_forbid` 防止跨活文档自相矛盾；把仓库真实测试命令（如 `swift test` / `pytest` / `npm test`）挂进 `custom_gates`（不要空着！）。
+   - 若项目没有真正使用 `openspec/`，不要留空壳目录（Gate 5 会直接拦截 0 spec / 0 change 的空壳）。
+   - 初始化完成后必须立刻 `git add` 并提交 `.rotguard/` 与 `AGENTS.md`，避免守卫停留在 untracked 状态。
 
 3. **跑通自检并展示一屏总控看板**：
    ```bash
@@ -72,7 +74,8 @@ description: "The Guard & Standard for Vibe Coding. One unified skill delivering
 
 - **自动探测 OpenSpec**：仓库一旦存在 `openspec/`，`guard.py index` 自动收录全部 `openspec/specs/*/spec.md` 到 `TRUTH-INDEX.md`（永不漏列），**Gate 5** 自动拦截“任务已全勾 `[x]` 却忘了 `openspec archive`”的遗忘变更，并自动运行 `openspec validate --all --strict`。
 - **分工清晰**：OpenSpec 管「行为契约演进」（`proposal → delta → archive`）；`rotguard` 管「全局真相看板、目录归类秩序、决策推翻链、旧文档作废章、0 Token 反作弊与 `pre-commit` 锁门」。
-- **`strict` 模式防绕过**：在 `.rotguard/parity.json` 设置 `"mode": "strict"` 后，若单次暂存修改了 ≥ 3 个生产代码文件却既无活跃 OpenSpec change 也无决策/计划更新，守卫直接拦下提交（纯机械重构可显式 `--allow-bypass`）。
+- **`strict` 模式防绕过**：在 `.rotguard/parity.json` 设置 `"mode": "strict"` 后，单次暂存修改 **≥ 3 个生产代码文件 OR 变更 ≥ 200 行** 却既无活跃 OpenSpec change 也无决策/计划更新，守卫直接拦下提交（纯机械重构可显式 `--allow-bypass`）。
+- **防假绿铁律**：`docs/plans/` 下超长（>600 行）或 ≥20 个 `[ ]` 全未勾的僵尸计划会被 Gate 6 拦下，完工计划必须及时用 `mark-superseded --archive` 归档。
 
 ---
 

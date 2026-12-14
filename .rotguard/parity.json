@@ -114,7 +114,31 @@
       "symbol": "DEFAULT_DOCS_SUBDIRS",
       "require_reference": true,
       "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-008",
+      "description": "Strict mode line churn threshold must stay 200 lines (D-011)",
+      "file": "skills/rotguard/scripts/guard.py",
+      "extractor": "python_const",
+      "name": "DEFAULT_STRICT_BYPASS_LINES",
+      "expected": 200,
+      "symbol": "DEFAULT_STRICT_BYPASS_LINES",
+      "require_reference": true,
+      "allow_same_file_reference": true
     }
   ],
-  "custom_gates": []
+  "active_docs_forbid": [
+    {
+      "id": "DOC-001",
+      "term": "core/rotguard.py",
+      "reason": "Superseded by D-007 (single self-contained skills/rotguard/scripts/guard.py)",
+      "exclude": ["docs/design/2026-12-09-rotguard-v1-design.md"]
+    }
+  ],
+  "custom_gates": [
+    {
+      "name": "python-tests",
+      "command": "python3 -m unittest discover -s tests"
+    }
+  ]
 }

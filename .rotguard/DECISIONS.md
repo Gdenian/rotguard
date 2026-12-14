@@ -16,6 +16,7 @@
 | D-008 | 2026-12-09 | active | D-006 | — | 将 OpenSpec 升级为自动探测的一等公民协同层：`index` 自动收录全部 `openspec/specs/*/spec.md`，新增 Gate 5 拦截已完成却忘归档的 change 并自动调用 `openspec validate` | 保留复杂项目的 OpenSpec 行为契约演进优势，同时对无 OpenSpec 的轻量项目保持 0 依赖 0 噪音 |
 | D-009 | 2026-12-14 | active | — | — | 新增 Gate 6 文件归类与目录卫生守卫（根目录白名单、`docs/` 五区 `product/design/plans/evidence/archive`、禁止散落临时文件，并支持 `mark-superseded --archive`） | 只管文档内容不管目录秩序时，AI 仍会在根目录和 `docs/` 乱扔杂文件导致项目失控 |
 | D-010 | 2026-12-14 | active | — | — | 新增一键 `status` 全局总控看板、`TRUTH-INDEX.md` 顶部总控快照与可选 `strict` 防绕过模式（≥3 个生产文件暂存改动必须关联决策或活跃 OpenSpec change） | 兼顾低启动成本与「小老师」级强把控秩序感，防止大改动绕过规范直接裸提交 |
+| D-011 | 2026-12-14 | active | — | — | 堵住真实项目试跑暴露出的 4 类假绿盲区：Gate 1 跨活文档旧口径禁词（`active_docs_forbid`）、Gate 5 拦截空壳 `openspec/`、`strict` 升级为文件数+行数（≥200 行）双阈值、Gate 6 拦截僵尸超大计划与 `status` 显性告警未入库守卫/缺失测试门禁 | 实测表明仅查单文件重名或文件数仍会产生“表面 6/6 全绿、实际文档打架与单文件重写绕过”的假绿 |
 
 ## Rejected Options (Do Not Reintroduce)
 
