@@ -45,9 +45,9 @@ Set up rotguard from https://github.com/Gdenian/rotguard (skills/rotguard/SKILL.
 
 You don't need to remember any CLI flags or sub-skills ever again:
 
-1. **Invisible `.rotguard/` + Clean 5-Zone Docs Home**: `init` creates `docs/{product,design,plans,evidence,archive}/` and `.rotguard/TRUTH-INDEX.md` (`~1.5KB`) so every AI session starts aligned and never dumps random `.md` or scripts into your repo root.
-2. **AI Auto-Maintains Standards as You Iterate**: When you change your mind, kill a feature, or overturn an old design in normal chat, the AI automatically updates `.rotguard/DECISIONS.md`, stamps the replaced doc `DEPRECATED` (optionally `--archive` to `docs/archive/`), rebuilds `TRUTH-INDEX.md`, and tells you in **1 plain sentence**.
-3. **One-Screen Project Control Board (`guard.py status`)**: Anytime you ask *"Where are we? What's waiting on me?"*, `rotguard` prints a single calm dashboard showing gate health, active standards, OpenSpec progress, repo hygiene, and every `Pending Decision` waiting for your call.
+1. **Visible `docs/TASKS.md` Command Board + Clean 5-Zone Docs**: `init` creates a visible `docs/TASKS.md` (Current Battle · Next Up · Evidence-Backed Shipped Base · Recent Battle Log), `docs/{product,design,plans,evidence,archive}/`, and `.rotguard/TRUTH-INDEX.md` (`~1.5KB`) — open your repo 10 days later and know where everything stands in **10 seconds**.
+2. **One Battle = One Lightweight Work Packet (AI-Maintained)**: Instead of scattered guerrilla edits, the AI automatically runs `work-new` (`docs/plans/active/`) for non-trivial changes, checks off `[x]` tasks, records real test/UI evidence under `## Evidence`, archives via `work-archive` (anti-bluff verified!), and logs a 1-row battle note in `docs/TASKS.md`.
+3. **One-Screen Command Board (`guard.py status`)**: Prints your current active work packet progress, shipped base, top `Next Up` items from `docs/TASKS.md`, gate health, and every `Pending Decision` waiting for your call.
 4. **Automatic Git `pre-commit` Brake — 6 Hard Gates (`0` Tokens · `0.08s`)**: Every commit is checked across Authority (+ `active_docs_forbid` cross-doc legacy term bans), Decision Timeline, Code Parity, Zero-Ref Anti-Cheat, OpenSpec (auto-detected — rejects empty `openspec/` shells & unarchived changes), and **Gate 6 Layout Hygiene** (root whitelist + `docs/` taxonomy + zombie unchecked plan detection). Turn on `"mode": "strict"` (or `init --strict`) to block any production commit touching **`>=3` files OR `>=200` lines** without a decision/spec update!
 
 ---
@@ -150,6 +150,10 @@ python3 .rotguard/guard.py index
 
 # Run all 0-token gates (Gates 1–6 + custom_gates)
 python3 .rotguard/guard.py check
+
+# Open & archive a lightweight Work Packet (anti-bluff: requires all [x] + real ## Evidence)
+python3 .rotguard/guard.py work-new fix-ocr-flow --title "Simplify 3-step OCR flow"
+python3 .rotguard/guard.py work-archive fix-ocr-flow
 
 # Stamp an old document dead (add --archive to also move it into docs/archive/)
 python3 .rotguard/guard.py mark-superseded --file docs/design/old.md --by D-002 --archive

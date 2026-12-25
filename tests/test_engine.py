@@ -234,7 +234,7 @@ class RotguardEngineTests(unittest.TestCase):
             self.assertEqual(rotguard.main(["init", "--root", str(base), "--no-hook"]), 0)
             self.assertEqual(rotguard.main(["check", "--root", str(base)]), 0)
             self.assertTrue((base / "docs/product/PRODUCT.md").exists())
-            self.assertTrue((base / "docs/plans/ROADMAP.md").exists())
+            self.assertTrue((base / "docs/TASKS.md").exists())
 
             # Loose markdown in repo root
             (base / "quick-plan.md").write_text("# Stray plan\n", encoding="utf-8")
@@ -367,6 +367,53 @@ class RotguardEngineTests(unittest.TestCase):
             (base / "docs/plans/zombie.md").write_text("\n".join(f"- [ ] Item {i}" for i in range(25)) + "\n", encoding="utf-8")
             res_z = rotguard.run_all_checks(base, allow_bypass=True)
             self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "Zombie/bloated active plan" in r.message for r in res_z))
+
+    def test_v30_work_packet_cadence_and_command_board(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=base, check=True, capture_output=True)
+            self.assertEqual(rotguard.main(["init", "--root", str(base), "--strict", "--no-hook"]), 0)
+
+            # 1. Open a new work packet -> automatically unblocks strict mode for >200 line prod change!
+            self.assertEqual(
+                rotguard.main(["work-new", "ocr-wizard", "--title", "Build 3-step OCR wizard", "--root", str(base)]),
+                0,
+            )
+            pkt_files = list((base / "docs/plans/active").glob("*ocr-wizard.md"))
+            self.assertEqual(len(pkt_files), 1)
+            pkt = pkt_files[0]
+
+            (base / "src").mkdir(exist_ok=True)
+            (base / "src/Wizard.swift").write_text("\n".join(f"let step{i} = {i}" for i in range(220)) + "\n", encoding="utf-8")
+            subprocess.run(["git", "add", "src/Wizard.swift"], cwd=base, check=True, capture_output=True)
+            res_wip = rotguard.run_all_checks(base)
+            self.assertTrue(all(r.passed for r in res_wip), f"Active work packet should authorize strict work: {res_wip}")
+
+            # 2. Cannot archive while tasks unchecked
+            self.assertNotEqual(rotguard.main(["work-archive", "ocr-wizard", "--root", str(base)]), 0)
+
+            # 3. Check all tasks [x], but leave placeholder Evidence -> work-archive MUST refuse (anti-bluff)
+            checked_no_ev = pkt.read_text(encoding="utf-8").replace("- [ ]", "- [x]")
+            pkt.write_text(checked_no_ev, encoding="utf-8")
+            self.assertNotEqual(rotguard.main(["work-archive", "ocr-wizard", "--root", str(base)]), 0)
+
+            # Also Gate 6 blocks committing a 100% [x] packet left unarchived in docs/plans/active/
+            res_unarch = rotguard.run_all_checks(base)
+            self.assertTrue(any(r.gate == "Gate 6: Layout" and not r.passed and "forgot to archive" in r.message for r in res_unarch))
+
+            # 4. Fill real verification evidence -> work-archive moves it to docs/archive/ and passes all gates!
+            with_ev = checked_no_ev.replace(
+                rotguard.WORK_EVIDENCE_PLACEHOLDER,
+                "`swift test` 42/42 passed; simulator 3-step flow verified",
+            )
+            pkt.write_text(with_ev, encoding="utf-8")
+            self.assertEqual(rotguard.main(["work-archive", "ocr-wizard", "--root", str(base)]), 0)
+            self.assertFalse(pkt.exists())
+            self.assertEqual(len(list((base / "docs/archive").glob("*ocr-wizard.md"))), 1)
+
+            subprocess.run(["git", "add", "docs/"], cwd=base, check=True, capture_output=True)
+            res_final = rotguard.run_all_checks(base)
+            self.assertTrue(all(r.passed for r in res_final), f"Archived packet + docs staged should pass strict: {res_final}")
 
 
 if __name__ == "__main__":

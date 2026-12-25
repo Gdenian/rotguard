@@ -25,8 +25,9 @@ v1 的 4 个独立 Skill + 可见 `governance/` + 多条手动命令对小白依
 4. **文件归类秩序守卫（Gate 6，D-009）**
    - 强制根目录白名单与 `docs/` 五区规范（`product / design / plans / evidence / archive`），拦截 AI 随手吐在根目录的游离文档、脚本与临时垃圾文件，并给出明确归位提示；
    - `mark-superseded --archive` 支持盖章后一键归档至 `docs/archive/`。
-5. **一屏总控看板与可选 `strict` 防绕过模式（D-010）**
-   - `guard.py status`（及 `TRUTH-INDEX.md` 顶部总控快照）一屏展示全库健康度、活标准、OpenSpec 进展、待拍板人类锁与最新决策；
-   - `"mode": "strict"` 模式下，单次暂存修改 ≥3 个生产代码文件且既无活跃 OpenSpec change 也无决策/计划更新时直接阻断提交。
+5. **明面作战总盘 `docs/TASKS.md` + 轻工单推进节拍（v3.0，D-010/D-012）**
+   - 明面置顶 `docs/TASKS.md`（当前一仗 / 下一步排期 / 带实证的已交付家底 / 近期战报），搭配 `guard.py status` 前进式作战台，让人类打开仓库 10 秒看清家底与方向；
+   - 内置 `work-new` 与 `work-archive` 轻工单闭环：无真实 `## Evidence` 拒绝归档，勾满 `[x]` 忘归档由 Gate 6 自动拦截；
+   - `"mode": "strict"` 双阈值模式下，单次暂存修改 ≥3 个生产文件或 ≥200 行代码时，必须有 `docs/plans/active/` 活跃工单、活跃 OpenSpec change 或同步更新 `docs/TASKS.md` / 决策记录，否则阻断提交。
 6. **向后兼容**
    - 新项目默认写入隐藏 `.rotguard/`；存量使用 `governance/` 的项目由 `resolve_guard_dir` 自动识别兼容。

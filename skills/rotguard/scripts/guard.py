@@ -113,7 +113,9 @@ DEFAULT_ROOT_ALLOWED_DIRS = (
     "public",
 )
 DEFAULT_DOCS_SUBDIRS = ("product", "design", "plans", "evidence", "archive")
+DEFAULT_DOCS_ALLOWED_FILES = ("TASKS.md",)
 DEFAULT_FORBIDDEN_PATTERNS = ("**/*.tmp", "**/*.bak", "**/*.orig")
+WORK_EVIDENCE_PLACEHOLDER = "_(fill real test / check output before archiving)_"
 
 EMPTY_CELL_VALUES = {"", "-", "—", "--", "none", "n/a", "null", "无"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -376,6 +378,91 @@ def discover_openspec_changes(root: Path) -> tuple[list[str], list[str]]:
     return in_progress, unarchived_done
 
 
+@dataclass
+class WorkPacketInfo:
+    slug: str
+    rel_path: str
+    title: str
+    checked: int
+    unchecked: int
+
+
+def discover_work_packets(root: Path) -> tuple[list[WorkPacketInfo], int]:
+    """Return (active_packets_in_docs_plans_active, archived_work_packets_count)."""
+    active_dir = root / "docs" / "plans" / "active"
+    packets: list[WorkPacketInfo] = []
+    if active_dir.is_dir():
+        for p in sorted(active_dir.glob("*.md")):
+            text = p.read_text(encoding="utf-8", errors="replace")
+            title = p.stem
+            for line in text.splitlines()[:10]:
+                s = line.strip()
+                if s.startswith("# "):
+                    title = re.sub(r"^Work Packet:\s*", "", s[2:].strip(), flags=re.IGNORECASE)
+                    break
+            checked = len(re.findall(r"^\s*-\s*\[[xX]\]", text, re.MULTILINE))
+            unchecked = len(re.findall(r"^\s*-\s*\[\s\]", text, re.MULTILINE))
+            packets.append(
+                WorkPacketInfo(
+                    slug=p.stem,
+                    rel_path=p.relative_to(root).as_posix(),
+                    title=title,
+                    checked=checked,
+                    unchecked=unchecked,
+                )
+            )
+
+    archived_cnt = 0
+    archive_dir = root / "docs" / "archive"
+    if archive_dir.is_dir():
+        for p in archive_dir.glob("*.md"):
+            head = "\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[:8])
+            if "rotguard:work=archived" in head or re.match(r"^\d{4}-\d{2}-\d{2}-", p.name):
+                archived_cnt += 1
+    return packets, archived_cnt
+
+
+def parse_tasks_board(root: Path) -> tuple[bool, list[str], int]:
+    """Parse visible `docs/TASKS.md` for (exists, top_next_up_items, shipped_count)."""
+    tasks_path = root / "docs" / "TASKS.md"
+    if not tasks_path.is_file():
+        return False, [], 0
+    lines = tasks_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    section = ""
+    next_lines: list[str] = []
+    shipped_lines: list[str] = []
+    for line in lines:
+        s = line.strip()
+        if s.startswith("## "):
+            h = s[3:].lower()
+            if "next" in h or "下一步" in h or "待办" in h:
+                section = "next"
+            elif "shipped" in h or "家底" in h or "已交付" in h or "已完成" in h:
+                section = "shipped"
+            else:
+                section = "other"
+            continue
+        if section == "next":
+            next_lines.append(line)
+        elif section == "shipped":
+            shipped_lines.append(line)
+
+    next_items: list[str] = []
+    for _, cells in parse_markdown_table(next_lines):
+        if len(cells) >= 2 and cells[0] and cells[0].lower() not in EMPTY_CELL_VALUES:
+            next_items.append(f"[{strip_backticks(cells[0])}] {cells[1]}")
+    if not next_items:
+        for line in next_lines:
+            m = re.match(r"^\s*-\s*(?:\[\s\]\s*)?(.+)$", line)
+            if m and not m.group(1).strip().startswith("_("):
+                next_items.append(m.group(1).strip())
+
+    shipped_cnt = len(parse_markdown_table(shipped_lines))
+    if shipped_cnt == 0:
+        shipped_cnt = sum(1 for l in shipped_lines if re.match(r"^\s*-\s*(?:\[[xX]\]\s*)?\S+", l))
+    return True, next_items[:4], shipped_cnt
+
+
 def compute_governance_fingerprint(root: Path, guard_dir: str | None = None) -> str:
     gdir = guard_dir or resolve_guard_dir(root)
     hasher = hashlib.sha256()
@@ -388,9 +475,11 @@ def compute_governance_fingerprint(root: Path, guard_dir: str | None = None) -> 
             normalized = p.read_text(encoding="utf-8").replace("\r\n", "\n")
             hasher.update(normalized.encode("utf-8"))
         hasher.update(b"\0")
-    # Include discovered OpenSpec spec inventory so adding/removing a spec marks TRUTH-INDEX stale
     for cap, title in discover_openspec_specs(root):
         hasher.update(f"openspec:{cap}:{title}\0".encode("utf-8"))
+    active_packets, _ = discover_work_packets(root)
+    for pkt in active_packets:
+        hasher.update(f"work:{pkt.slug}:{pkt.title}\0".encode("utf-8"))
     return hasher.hexdigest()
 
 
@@ -409,6 +498,8 @@ def generate_truth_index(root: Path, guard_dir: str | None = None) -> str:
     fp = compute_governance_fingerprint(root, gdir)
     mode = str(parity_cfg.get("mode", "guided")) if isinstance(parity_cfg, dict) else "guided"
     openspec_specs = discover_openspec_specs(root)
+    active_packets, _ = discover_work_packets(root)
+    has_tasks_board, _, _ = parse_tasks_board(root)
     active_auth = [a for a in authorities if a.status == "active"]
     active_decisions = sorted(
         [d for d in ledger.decisions if d.status == "active"],
@@ -417,22 +508,34 @@ def generate_truth_index(root: Path, guard_dir: str | None = None) -> str:
     )
     superseded_count = sum(1 for d in ledger.decisions if d.status == "superseded")
 
+    board_tag = "`docs/TASKS.md`" if has_tasks_board else "none"
     out: list[str] = [
         "# TRUTH INDEX (Auto-Generated by rotguard — Do Not Edit)",
         "",
         f"<!-- rotguard:fingerprint={fp} -->",
         f"<!-- rotguard:schema={SCHEMA_VERSION} -->",
         "",
-        f"> **Control Snapshot**: Mode=`{mode}` · Active Standards=`{len(active_auth)}` · "
-        f"Effective Decisions=`{len(active_decisions)}` ({superseded_count} superseded hidden) · "
+        f"> **Control Snapshot**: Mode=`{mode}` · Task Board={board_tag} · Active Work Packets=`{len(active_packets)}` · "
+        f"Active Standards=`{len(active_auth)}` · Effective Decisions=`{len(active_decisions)}` ({superseded_count} superseded hidden) · "
         f"Pending Human Locks=`{len(ledger.pending)}` · OpenSpec=`{len(openspec_specs)}`",
-        "> **Rule**: Follow ONLY this index and the active files listed below. Never dump loose files into repo root.",
+        "> **Rule**: Follow ONLY this index and active files below. Run non-trivial work via Work Packets (`work-new` → `[x]` + Evidence → `work-archive` + `docs/TASKS.md`).",
         "",
-        "## 1. Active Authorities (Single Living Standard)",
-        "",
-        "| Category | Live File | Notes |",
-        "| --- | --- | --- |",
     ]
+    if active_packets:
+        out.extend(["## 0. Current Battle (Active Work Packets)", ""])
+        for pkt in active_packets:
+            total = pkt.checked + pkt.unchecked
+            out.append(f"- **`{pkt.rel_path}`** — {pkt.title} (`{pkt.checked}/{total}` tasks done)")
+        out.append("")
+
+    out.extend(
+        [
+            "## 1. Active Authorities (Single Living Standard)",
+            "",
+            "| Category | Live File | Notes |",
+            "| --- | --- | --- |",
+        ]
+    )
     for a in active_auth:
         out.append(f"| {a.category} | `{a.path}` | {a.notes} |")
 
@@ -1141,6 +1244,7 @@ def gate_layout(root: Path, gdir: str, parity_cfg: dict[str, Any]) -> list[Check
     allowed_dirs = set(layout_cfg.get("root_allowed_dirs", DEFAULT_ROOT_ALLOWED_DIRS))
     allowed_dirs.add(gdir)
     docs_subdirs = set(layout_cfg.get("docs_allowed_subdirs", DEFAULT_DOCS_SUBDIRS))
+    docs_allowed_files = list(layout_cfg.get("docs_allowed_files", DEFAULT_DOCS_ALLOWED_FILES))
     forbid_root_docs = bool(layout_cfg.get("forbid_root_docs_in_docs", False))
     forbidden_patterns = list(layout_cfg.get("forbidden_patterns", DEFAULT_FORBIDDEN_PATTERNS))
 
@@ -1185,13 +1289,13 @@ def gate_layout(root: Path, gdir: str, parity_cfg: dict[str, Any]) -> list[Check
                             f"Unapproved docs/ subdirectory `docs/{name}/` (use: {allowed_str})",
                         )
                     )
-            elif forbid_root_docs and name.lower().endswith(".md"):
+            elif forbid_root_docs and name.lower().endswith(".md") and not _match_any_glob(name, docs_allowed_files):
                 allowed_str = ", ".join(sorted(docs_subdirs))
                 results.append(
                     CheckResult(
                         "Gate 6: Layout",
                         False,
-                        f"Uncategorized doc `docs/{name}` (file under docs/{{{allowed_str}}}/)",
+                        f"Uncategorized doc `docs/{name}` (only TASKS.md allowed directly in docs/; file others under docs/{{{allowed_str}}}/)",
                     )
                 )
 
@@ -1218,6 +1322,30 @@ def gate_layout(root: Path, gdir: str, parity_cfg: dict[str, Any]) -> list[Check
                         "— update progress, split, or archive via `guard.py mark-superseded --archive`",
                     )
                 )
+
+    # Active Work Packet checks under docs/plans/active/
+    active_packets, _ = discover_work_packets(root)
+    max_lines_wp = int(layout_cfg.get("plan_max_lines", DEFAULT_PLAN_MAX_LINES))
+    for pkt in active_packets:
+        pkt_path = root / pkt.rel_path
+        line_cnt = len(pkt_path.read_text(encoding="utf-8", errors="replace").splitlines())
+        if pkt.checked > 0 and pkt.unchecked == 0:
+            results.append(
+                CheckResult(
+                    "Gate 6: Layout",
+                    False,
+                    f"Completed work packet forgot to archive: `{pkt.rel_path}` (all {pkt.checked} tasks [x] — "
+                    f"run `python3 {gdir}/guard.py work-archive {pkt.slug}` and log in `docs/TASKS.md`)",
+                )
+            )
+        elif line_cnt > max_lines_wp:
+            results.append(
+                CheckResult(
+                    "Gate 6: Layout",
+                    False,
+                    f"Bloated active work packet `{pkt.rel_path}` ({line_cnt} lines > {max_lines_wp}) — split into smaller packets",
+                )
+            )
 
     if forbidden_patterns:
         for p in sorted(root.rglob("*")):
@@ -1309,6 +1437,8 @@ def gate_strict_bypass(
     governance_globs = [
         f"{gdir}/DECISIONS.md",
         f"{gdir}/AUTHORITY.md",
+        "docs/TASKS.md",
+        "docs/archive/**/*",
         "openspec/changes/**/*",
         "openspec/specs/**/*",
         "docs/plans/**/*",
@@ -1317,12 +1447,14 @@ def gate_strict_bypass(
     ]
     has_staged_gov = any(_match_any_glob(f, governance_globs) for f in staged)
     in_progress_changes, _ = discover_openspec_changes(root)
-    if has_staged_gov or in_progress_changes:
+    active_packets, _ = discover_work_packets(root)
+    wip_packets = [p for p in active_packets if p.unchecked > 0 or (p.checked == 0 and p.unchecked == 0)]
+    if has_staged_gov or in_progress_changes or wip_packets:
         return [
             CheckResult(
                 "Gate 5: Strict Mode",
                 True,
-                f"Strict mode verified: {len(staged_prod)} prod file(s) / {staged_prod_lines} lines backed by active spec/decision",
+                f"Strict mode verified: {len(staged_prod)} prod file(s) / {staged_prod_lines} lines backed by active work packet/spec/decision",
             )
         ]
 
@@ -1414,18 +1546,21 @@ def install_pre_commit_hook(root: Path, gdir: str) -> tuple[bool, str]:
 def _auto_guard_agents_block(gdir: str) -> str:
     return (
         f"{AGENTS_BEGIN}\n"
-        "## rotguard — Automatic Standard & Repo Guard\n\n"
-        f"1. **Read First**: Before editing code or docs, always read `{gdir}/TRUTH-INDEX.md` (~1.5KB).\n"
+        "## rotguard — Active Command Board, Work-Packet Cadence & 0-Token Guard\n\n"
+        f"1. **Read First**: Before editing code or docs, read `{gdir}/TRUTH-INDEX.md` (~1.5KB) and `docs/TASKS.md`.\n"
         f"2. **Single Living Standard**: Never follow docs marked `superseded`; trust only `{gdir}/AUTHORITY.md`.\n"
-        "3. **Keep Directory Order**: NEVER dump loose `.md`, scripts, or screenshots in the repo root. "
-        "File docs strictly under `docs/product/`, `docs/design/`, `docs/plans/`, `docs/evidence/`, or `docs/archive/`, and scripts under `scripts/`.\n"
-        "4. **Auto-Maintain on User Direction Change**: When the human explicitly changes scope, overturns an old plan, or kills a feature, "
-        f"automatically update `{gdir}/DECISIONS.md` (with `Supersedes ↔ Superseded By` or `Rejected`), stamp replaced docs dead via "
-        f"`python3 {gdir}/guard.py mark-superseded`, rebuild `{gdir}/TRUTH-INDEX.md` via `python3 {gdir}/guard.py index`, and mention the update in 1 plain sentence.\n"
-        "5. **Red Line (Never Legalize Drift)**: NEVER silently rewrite decisions or `parity.json` to match accidental/drifted code. "
+        "3. **Work-Packet Cadence (No Naked Guerrilla Edits)**: For any non-trivial feature or refactor, automatically open a "
+        f"lightweight work packet via `python3 {gdir}/guard.py work-new <slug> --title \"...\"`, check off `- [x]` items as you verify them, "
+        f"record real test/UI evidence under `## Evidence`, then archive via `python3 {gdir}/guard.py work-archive <slug>` and log a 1-row "
+        "battle summary in `docs/TASKS.md`.\n"
+        "4. **Keep Directory Order**: NEVER dump loose `.md`, scripts, or screenshots in the repo root. "
+        "Keep `docs/TASKS.md` as the single visible command board; file other docs strictly under `docs/{product,design,plans,evidence,archive}/`.\n"
+        "5. **Auto-Maintain on User Direction Change**: When the human changes scope, overturns an old plan, or kills a feature, "
+        f"update `{gdir}/DECISIONS.md`, stamp replaced docs dead via `python3 {gdir}/guard.py mark-superseded`, and rebuild `{gdir}/TRUTH-INDEX.md`.\n"
+        "6. **Red Line (Never Legalize Drift)**: NEVER silently rewrite decisions or `parity.json` to match buggy/drifted code. "
         "NEVER decide `Pending Decisions` on behalf of the human — stop and ask.\n"
-        f"6. **0-Token Gate Before Commit**: Run `python3 {gdir}/guard.py check` before finishing (also enforced automatically by Git `pre-commit`). "
-        f"Run `python3 {gdir}/guard.py status` anytime to show the human a one-screen project control board.\n"
+        f"7. **0-Token Gate Before Commit**: Run `python3 {gdir}/guard.py check` before finishing (enforced by Git `pre-commit`). "
+        f"Run `python3 {gdir}/guard.py status` anytime to show the human the Project Command Board.\n"
         f"{AGENTS_END}\n"
     )
 
@@ -1518,10 +1653,27 @@ def cmd_init(args: argparse.Namespace) -> int:
         dest_script.chmod(dest_script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         created.append(f"{gdir}/guard.py")
 
-    # Scaffold clean categorized docs/ home ONLY if docs/ does not exist yet (never clobber existing repos)
+    # Scaffold clean categorized docs/ home + visible docs/TASKS.md command board
     fresh_docs = not (root / "docs").exists()
     extra_auth_rows = ""
     if fresh_docs:
+        write_if_missing(
+            "docs/TASKS.md",
+            "<!-- rotguard:authority=Task Board -->\n\n"
+            "# Project Command Board (作战总盘)\n\n"
+            "## 1. 当前这一仗（Active Work Packet）\n\n"
+            "- 当前无进行中工单 — 从下方「下一步排期」挑选一仗，运行 `work-new` 立单开工。\n\n"
+            "## 2. 下一步排期（Next Up）\n\n"
+            "| ID | 要解决什么 | 验收标准（做到什么算完） |\n"
+            "| --- | --- | --- |\n"
+            "| N-01 | 锁定核心业务底线与首个功能闭环 | 代码实现 + 自动化测试通过 + `guard.py check` 全绿 |\n\n"
+            "## 3. 已交付家底（Shipped Capabilities — 无真实证据不入账）\n\n"
+            "| 模块 / 能力 | 状态 | 代码与测试/巡检证据 |\n"
+            "| --- | --- | --- |\n"
+            f"| rotguard 秩序底座 | 已上线 | `.rotguard/guard.py` + `docs/TASKS.md` + `pre-commit` 自动刹车 ({today}) |\n\n"
+            "## 4. 近期战报（Recent Archive Log）\n\n"
+            f"- **{today}**：初始化 `rotguard` 明面总盘、五区文档结构与 0-Token 自动刹车。\n",
+        )
         write_if_missing(
             "docs/product/PRODUCT.md",
             "<!-- rotguard:authority=Product Scope -->\n\n"
@@ -1530,18 +1682,12 @@ def cmd_init(args: argparse.Namespace) -> int:
             "- **Core problem solved**: _(fill in 1–2 plain sentences)_\n"
             "- **Out of scope**: _(record explicit exclusions here and in DECISIONS.md Rejected table)_\n",
         )
-        write_if_missing(
-            "docs/plans/ROADMAP.md",
-            "<!-- rotguard:authority=Roadmap -->\n\n"
-            "# Current Milestone & Tasks\n\n"
-            "## Active Milestone\n\n"
-            "- [ ] Define initial architecture & lock core invariants\n",
-        )
         for sub in ("design", "evidence", "archive"):
             (root / "docs" / sub).mkdir(parents=True, exist_ok=True)
+        (root / "docs" / "plans" / "active").mkdir(parents=True, exist_ok=True)
         extra_auth_rows = (
+            "| Task Board | `docs/TASKS.md` | active | — | Visible command board: current battle, next up & shipped evidence |\n"
             "| Product Scope | `docs/product/PRODUCT.md` | active | — | Target user, core goal & boundaries |\n"
-            "| Roadmap | `docs/plans/ROADMAP.md` | active | — | Current milestone & active checklist |\n"
         )
 
     write_if_missing(
@@ -1645,6 +1791,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     sup_dec_cnt = sum(1 for d in ledger.decisions if d.status == "superseded")
     os_specs = discover_openspec_specs(root)
     os_wip, os_unarchived = discover_openspec_changes(root)
+    active_packets, archived_packets = discover_work_packets(root)
+    has_tasks_board, next_up_items, shipped_cnt = parse_tasks_board(root)
     rules = parity_cfg.get("rules", []) if isinstance(parity_cfg, dict) else []
     forbid_doc_rules = parity_cfg.get("active_docs_forbid", []) if isinstance(parity_cfg, dict) else []
     custom_gates = parity_cfg.get("custom_gates", []) if isinstance(parity_cfg, dict) else []
@@ -1667,6 +1815,14 @@ def cmd_status(args: argparse.Namespace) -> int:
             "healthy": len(failed) == 0,
             "gates_passed": passed_cnt,
             "gates_total": len(results),
+            "tasks_board": has_tasks_board,
+            "shipped_capabilities": shipped_cnt,
+            "next_up": next_up_items,
+            "active_work_packets": [
+                {"slug": p.slug, "path": p.rel_path, "title": p.title, "checked": p.checked, "unchecked": p.unchecked}
+                for p in active_packets
+            ],
+            "archived_work_packets": archived_packets,
             "active_authorities": len(active_auth),
             "decisions": {"active": len(active_dec), "superseded": sup_dec_cnt, "rejected": len(ledger.rejected)},
             "openspec": {"specs": len(os_specs), "in_progress": os_wip, "unarchived_done": os_unarchived},
@@ -1696,19 +1852,36 @@ def cmd_status(args: argparse.Namespace) -> int:
         )
     )
     gate_names = ", ".join(cg.get("name", "custom") for cg in custom_gates)
-    print("=" * 64)
-    print("  rotguard PROJECT CONTROL BOARD")
-    print("=" * 64)
+    print("=" * 66)
+    print("  rotguard PROJECT COMMAND BOARD")
+    print("=" * 66)
     print(f"  Repo             : {root.name}  ({gdir}/ · mode={mode})")
     print(f"  Health           : {health_str}")
-    print("-" * 64)
+    print("-" * 66)
+    if active_packets:
+        print(f"  CURRENT BATTLE ({len(active_packets)} Active Work Packet(s)):")
+        for p in active_packets:
+            tot = p.checked + p.unchecked
+            print(f"    * [{p.slug}] {p.title} ({p.checked}/{tot} tasks [x]) -> `{p.rel_path}`")
+    else:
+        print("  CURRENT BATTLE   : Idle (0 active work packets — pick next battle below)")
+    if has_tasks_board:
+        print(f"  SHIPPED BASE     : {shipped_cnt} verified module(s) in docs/TASKS.md · {archived_packets} archived packet(s)")
+        if next_up_items:
+            print("  NEXT UP (from docs/TASKS.md):")
+            for idx_item, item in enumerate(next_up_items[:3], start=1):
+                print(f"    {idx_item}. {item}")
+    else:
+        print(f"  TASK BOARD       : None (`docs/TASKS.md` not created yet · {archived_packets} archived packet(s))")
+    print("-" * 66)
     print(f"  Living Standards : {len(active_auth)} active authorities ({len(forbid_doc_rules)} legacy-term bans)")
     print(f"  Decision Ledger  : {len(active_dec)} active · {sup_dec_cnt} superseded · {len(ledger.rejected)} banned")
-    print(f"  OpenSpec         : {len(os_specs)} specs · {len(os_wip)} in-progress · {len(os_unarchived)} unarchived-done")
+    if os_specs or os_wip or os_unarchived:
+        print(f"  OpenSpec         : {len(os_specs)} specs · {len(os_wip)} in-progress · {len(os_unarchived)} unarchived-done")
     print(f"  Code Invariants  : {len(rules)} locked rules ({anticheat_cnt} anti-cheat protected)")
     print(f"  Test Gates       : {f'{len(custom_gates)} active ({gate_names})' if custom_gates else 'NONE configured ⚠️'}")
     print(f"  Repo Hygiene     : {'Clean (root & docs/ organized)' if layout_ok else 'Violations found (see below)'}")
-    print("-" * 64)
+    print("-" * 66)
     if warnings:
         print("  WARNINGS (Fix to avoid false-green confidence):")
         for w in warnings:
@@ -1729,11 +1902,11 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(f"    [{d.id}] ({d.date}) {d.decision}")
 
     if failed:
-        print("-" * 64)
+        print("-" * 66)
         print("  BLOCKING ISSUES:")
         for r in failed:
             print(f"    [FAIL] {r.gate}: {r.message}")
-    print("=" * 64)
+    print("=" * 66)
     return 0 if not failed else 1
 
 
@@ -1759,6 +1932,103 @@ def cmd_index(args: argparse.Namespace) -> int:
     index_path.parent.mkdir(parents=True, exist_ok=True)
     index_path.write_text(content, encoding="utf-8")
     print(f"[OK] Generated {index_path.relative_to(root)} ({len(content.encode('utf-8'))} bytes)")
+    return 0
+
+
+def cmd_work_new(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    gdir = resolve_guard_dir(root)
+    today = dt.date.today().isoformat()
+    raw_slug = re.sub(r"[^a-zA-Z0-9\u4e00-\u9fff_-]+", "-", args.slug.strip()).strip("-").lower()
+    if not raw_slug:
+        print("[FAIL] Invalid empty work packet slug")
+        return 1
+    stem = raw_slug if re.match(r"^\d{4}-\d{2}-\d{2}-", raw_slug) else f"{today}-{raw_slug}"
+    active_dir = root / "docs" / "plans" / "active"
+    active_dir.mkdir(parents=True, exist_ok=True)
+    pkt_path = active_dir / f"{stem}.md"
+    if pkt_path.exists():
+        print(f"[FAIL] Work packet already exists: {pkt_path.relative_to(root)}")
+        return 1
+
+    title = args.title.strip() if args.title else raw_slug
+    content = (
+        f"# Work Packet: {title}\n"
+        f"<!-- rotguard:work=active created={today} -->\n\n"
+        f"- **Goal**: {title}\n"
+        "- **Scope / Files**: _(list target files)_\n"
+        "- **Related Decision**: _(D-xxx or none)_\n\n"
+        "## Tasks\n"
+        "- [ ] Implement core change\n"
+        "- [ ] Run automated tests & visual/runtime verification\n\n"
+        "## Evidence (Required Before Archive)\n"
+        f"- Verification output: {WORK_EVIDENCE_PLACEHOLDER}\n"
+    )
+    pkt_path.write_text(content, encoding="utf-8")
+    # Refresh TRUTH-INDEX.md automatically so the active battle appears immediately
+    if (root / gdir / "AUTHORITY.md").exists():
+        (root / gdir / "TRUTH-INDEX.md").write_text(generate_truth_index(root, gdir), encoding="utf-8")
+    print(f"[OK] Opened work packet `{pkt_path.relative_to(root)}` (TRUTH-INDEX.md refreshed)")
+    return 0
+
+
+def cmd_work_archive(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    gdir = resolve_guard_dir(root)
+    active_dir = root / "docs" / "plans" / "active"
+    candidate = root / args.packet
+    if not candidate.is_file():
+        name = args.packet if args.packet.endswith(".md") else f"{args.packet}.md"
+        candidate = active_dir / name
+        if not candidate.is_file() and active_dir.is_dir():
+            matches = list(active_dir.glob(f"*{args.packet}*.md"))
+            if len(matches) == 1:
+                candidate = matches[0]
+    if not candidate.is_file():
+        print(f"[FAIL] Active work packet not found: {args.packet}")
+        return 1
+
+    text = candidate.read_text(encoding="utf-8")
+    checked = len(re.findall(r"^\s*-\s*\[[xX]\]", text, re.MULTILINE))
+    unchecked = len(re.findall(r"^\s*-\s*\[\s\]", text, re.MULTILINE))
+    if unchecked > 0:
+        print(f"[FAIL] Cannot archive `{candidate.name}`: {unchecked} task(s) still unchecked `- [ ]`")
+        return 1
+    if checked == 0:
+        print(f"[FAIL] Cannot archive `{candidate.name}`: 0 completed `- [x]` tasks found")
+        return 1
+
+    ev_match = re.search(r"^##\s+Evidence.*?\n(.*)$", text, flags=re.MULTILINE | re.DOTALL)
+    ev_body = ev_match.group(1).strip() if ev_match else ""
+    if not ev_body or WORK_EVIDENCE_PLACEHOLDER in ev_body:
+        print(
+            f"[FAIL] Cannot archive `{candidate.name}` without real verification evidence under `## Evidence` "
+            "(replace placeholder with actual test/check results)"
+        )
+        return 1
+
+    today = dt.date.today().isoformat()
+    updated = re.sub(
+        r"<!--\s*rotguard:work=active[^>]*-->",
+        f"<!-- rotguard:work=archived date={today} -->",
+        text,
+        count=1,
+    )
+    if "rotguard:work=archived" not in updated:
+        updated = f"<!-- rotguard:work=archived date={today} -->\n" + updated
+
+    archive_dir = root / "docs" / "archive"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    dest = archive_dir / candidate.name
+    dest.write_text(updated, encoding="utf-8")
+    candidate.unlink()
+
+    if (root / gdir / "AUTHORITY.md").exists():
+        (root / gdir / "TRUTH-INDEX.md").write_text(generate_truth_index(root, gdir), encoding="utf-8")
+    print(
+        f"[OK] Archived `{dest.relative_to(root)}` ({checked}/{checked} tasks verified). "
+        "Remember to log a 1-row summary in `docs/TASKS.md`!"
+    )
     return 0
 
 
@@ -1916,7 +2186,7 @@ def cmd_selftest(_: argparse.Namespace) -> int:
 
         c1 = root / "clean"
         _write_clean_fixture(c1)
-        check_expect("1/12 clean valid repository passes all gates", c1, True)
+        check_expect("1/13 clean valid repository passes all gates", c1, True)
 
         c2 = root / "dual_auth"
         _write_clean_fixture(c2)
@@ -1929,12 +2199,12 @@ def cmd_selftest(_: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         (c2 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c2), encoding="utf-8")
-        check_expect("2/12 dual active authority fails Gate 1", c2, False)
+        check_expect("2/13 dual active authority fails Gate 1", c2, False)
 
         c3 = root / "unmarked_stale"
         _write_clean_fixture(c3)
         (c3 / "docs/spec-v1.md").write_text("# Old Spec without marker\n", encoding="utf-8")
-        check_expect("3/12 superseded doc missing in-place marker fails Gate 1", c3, False)
+        check_expect("3/13 superseded doc missing in-place marker fails Gate 1", c3, False)
 
         c4 = root / "broken_chain"
         _write_clean_fixture(c4)
@@ -1944,33 +2214,33 @@ def cmd_selftest(_: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         (c4 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c4), encoding="utf-8")
-        check_expect("4/12 broken supersedes back-link fails Gate 2", c4, False)
+        check_expect("4/13 broken supersedes back-link fails Gate 2", c4, False)
 
         c5 = root / "stale_index"
         _write_clean_fixture(c5)
         dec5 = c5 / DEFAULT_GUARD_DIR / "DECISIONS.md"
         dec5.write_text(dec5.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-        check_expect("5/12 stale TRUTH-INDEX.md fingerprint fails Gate 2", c5, False)
+        check_expect("5/13 stale TRUTH-INDEX.md fingerprint fails Gate 2", c5, False)
 
         c6 = root / "parity_drift"
         _write_clean_fixture(c6)
         (c6 / "src/config.ts").write_text("export const DAILY_LIMIT = 12;\n", encoding="utf-8")
-        check_expect("6/12 spec-code constant drift fails Gate 3", c6, False)
+        check_expect("6/13 spec-code constant drift fails Gate 3", c6, False)
 
         c7 = root / "anticheat"
         _write_clean_fixture(c7)
         (c7 / "src/scheduler.ts").write_text("export function cap(n: number) { return Math.min(n, 99); }\n", encoding="utf-8")
-        check_expect("7/12 zero-reference dummy constant fails Gate 4 (Anti-Cheat)", c7, False)
+        check_expect("7/13 zero-reference dummy constant fails Gate 4 (Anti-Cheat)", c7, False)
 
         c8 = root / "loose_root"
         _write_clean_fixture(c8)
         (c8 / "random-notes.md").write_text("# Stray doc in root\n", encoding="utf-8")
-        check_expect("8/12 loose markdown file in repo root fails Gate 6 (Layout)", c8, False)
+        check_expect("8/13 loose markdown file in repo root fails Gate 6 (Layout)", c8, False)
 
         c9 = root / "bad_docs_subdir"
         _write_clean_fixture(c9)
         (c9 / "docs/misc-junk").mkdir(parents=True, exist_ok=True)
-        check_expect("9/12 unapproved docs/ subdirectory fails Gate 6 (Layout)", c9, False)
+        check_expect("9/13 unapproved docs/ subdirectory fails Gate 6 (Layout)", c9, False)
 
         c10 = root / "doc_contradiction"
         _write_clean_fixture(c10)
@@ -1978,19 +2248,29 @@ def cmd_selftest(_: argparse.Namespace) -> int:
         cfg10["active_docs_forbid"] = [{"id": "DOC-001", "term": "Limit is 6", "reason": "test legacy ban"}]
         (c10 / DEFAULT_GUARD_DIR / "parity.json").write_text(json.dumps(cfg10, indent=2), encoding="utf-8")
         (c10 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c10), encoding="utf-8")
-        check_expect("10/12 banned legacy term in active doc fails Gate 1", c10, False)
+        check_expect("10/13 banned legacy term in active doc fails Gate 1", c10, False)
 
         c11 = root / "empty_openspec"
         _write_clean_fixture(c11)
         (c11 / "openspec/specs").mkdir(parents=True, exist_ok=True)
         (c11 / "openspec/changes").mkdir(parents=True, exist_ok=True)
-        check_expect("11/12 empty openspec/ shell fails Gate 5", c11, False)
+        check_expect("11/13 empty openspec/ shell fails Gate 5", c11, False)
 
         c12 = root / "zombie_plan"
         _write_clean_fixture(c12)
         (c12 / "docs/plans").mkdir(parents=True, exist_ok=True)
         (c12 / "docs/plans/old-2.0.md").write_text("\n".join(f"- [ ] Task {i}" for i in range(25)) + "\n", encoding="utf-8")
-        check_expect("12/12 zombie unchecked active plan fails Gate 6", c12, False)
+        check_expect("12/13 zombie unchecked active plan fails Gate 6", c12, False)
+
+        c13 = root / "unarchived_work_packet"
+        _write_clean_fixture(c13)
+        (c13 / "docs/plans/active").mkdir(parents=True, exist_ok=True)
+        (c13 / "docs/plans/active/2026-12-25-done.md").write_text(
+            "# Work Packet: Done\n## Tasks\n- [x] Ship it\n## Evidence\n- All tests pass\n",
+            encoding="utf-8",
+        )
+        (c13 / DEFAULT_GUARD_DIR / "TRUTH-INDEX.md").write_text(generate_truth_index(c13), encoding="utf-8")
+        check_expect("13/13 completed work packet forgotten in docs/plans/active fails Gate 6", c13, False)
 
     all_ok = all(ok for _, ok in cases)
     print(f"\nSELFTEST SUMMARY: {sum(1 for _, ok in cases if ok)}/{len(cases)} passed")
@@ -2032,6 +2312,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--allow-bypass", action="store_true", help="Temporarily bypass strict multi-file check")
     p_chk.add_argument("--json", action="store_true", help="Output structured JSON")
     p_chk.set_defaults(func=cmd_check)
+
+    p_wnew = sub.add_parser("work-new", help="Open a lightweight active Work Packet in docs/plans/active/")
+    p_wnew.add_argument("slug", help="Short kebab-case slug (e.g. fix-ocr-toolbar)")
+    p_wnew.add_argument("--title", default="", help="One-line plain goal of this battle")
+    p_wnew.add_argument("--root", default=".", help="Target repository root")
+    p_wnew.set_defaults(func=cmd_work_new)
+
+    p_warch = sub.add_parser("work-archive", help="Verify [x] + Evidence and archive Work Packet to docs/archive/")
+    p_warch.add_argument("packet", help="Slug or path of active work packet")
+    p_warch.add_argument("--root", default=".", help="Target repository root")
+    p_warch.set_defaults(func=cmd_work_archive)
 
     p_mark = sub.add_parser("mark-superseded", help="Stamp in-place deprecation header on an old doc")
     p_mark.add_argument("--root", default=".", help="Target repository root")

@@ -45,9 +45,9 @@
 
 后续你**不需要记住任何命令或子 Skill**，正常 Vibe Coding 即可：
 
-1. **隐藏 `.rotguard/` + 五区目录秩序**：初始化自动建立清晰的 `docs/{product,design,plans,evidence,archive}/` 家目录与 `TRUTH-INDEX.md`（约 1.5KB），**Gate 6 根目录白名单**从第 1 天就拦住 AI 往根目录乱扔杂文档、脚本和截图。
-2. **你一改主意，AI 自动维护标准**：只要你在正常聊天里推翻旧方案、砍掉某功能或改了核心规则，AI 自动更新 `.rotguard/DECISIONS.md`、给旧文档盖作废章（可加 `--archive` 一键归档到 `docs/archive/`）、重建 `TRUTH-INDEX.md`，并在回复结尾用 **1 句大白话**知会你。
-3. **一屏全局总控看板（`guard.py status`）**：随时问一句“项目现在怎么样 / 有什么等我拍板”，1 秒打印一屏极简总控台——6 道门禁健康度、活标准、OpenSpec 进展、目录卫生和所有 `Pending` 人类待拍板事项一目了然。
+1. **明面 `docs/TASKS.md` 作战总盘 + 五区目录秩序**：初始化自动建立明面置顶的 **`docs/TASKS.md`**（当前这一仗 / 下一步排期 / 带实测证据的已交付家底 / 近期战报）与 `docs/{product,design,plans,evidence,archive}/`——哪怕隔半个月重新打开项目，**10 秒内一眼看清家底、上次停在哪、下一步打哪仗**。
+2. **一仗一工单推进节拍（AI 自动维护，告别散漫裸改）**：凡是非错别字的功能或重构，AI 自动运行 `work-new` 在 `docs/plans/active/` 立一张 ≤30 行的小工单，逐条打 `[x]`、在 `## Evidence` 填入真实测试/巡检结果后运行 `work-archive` 归档（没勾完或没填真证据守卫直接拒绝归档！），并同步在 `docs/TASKS.md` 留下一行战报。
+3. **一屏前进式作战台（`guard.py status`）**：随时打印当前进行中工单进度、已交付模块家底、`docs/TASKS.md` 排在最前的下一步任务、6 关健康度与待拍板人类锁。
 4. **Git `pre-commit` 自动刹车 — 6 道硬守卫（0 Token · 0.08 秒）**：每次提交自动过 6 关——活权威（含 `active_docs_forbid` 跨活文档旧口径禁词扫描）、时间链、代码对账、零引用反作弊、OpenSpec（自动拦截空壳 `openspec/` 与忘归档变更）、**Gate 6 文件归类与僵尸计划拦截**。开启 `"mode": "strict"` 后，单次暂存改 **≥3 个文件 OR ≥200 行生产代码** 却绕过规范的裸提交直接拦截！`status` 还会显性告警未入库守卫与缺失的自动测试门禁，杜绝假绿。
 
 ---
@@ -150,6 +150,10 @@ python3 .rotguard/guard.py index
 
 # 手动跑全量 0 Token 门禁（Gates 1–6 + custom_gates）
 python3 .rotguard/guard.py check
+
+# 开启与归档轻量工单（防敷衍：未全勾 [x] 或未填真实 ## Evidence 拒绝归档）
+python3 .rotguard/guard.py work-new fix-ocr-flow --title "精简拍卷三步向导"
+python3 .rotguard/guard.py work-archive fix-ocr-flow
 
 # 一键给旧文档盖上作废章（加 --archive 顺手归档到 docs/archive/）
 python3 .rotguard/guard.py mark-superseded --file docs/design/old.md --by D-002 --archive

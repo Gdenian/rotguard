@@ -22,7 +22,8 @@ description: "The Guard & Standard for Vibe Coding. One unified skill delivering
    ```
    这一步会自动完成 5 件事：
    - 创建隐藏目录 `.rotguard/` 并复制自包含 `.rotguard/guard.py`；
-   - 若项目尚未建立 `docs/`，自动创建五区文档规范家目录：`docs/product/`、`docs/design/`、`docs/plans/`、`docs/evidence/`、`docs/archive/`（含 `PRODUCT.md` 与 `ROADMAP.md` 入口）；
+   - 若项目尚未建立 `docs/`，自动创建明面作战总盘 **`docs/TASKS.md`**（当前一仗 / 下一步排期 / 带真证据的已交付家底 / 近期战报）以及五区文档规范家目录：`docs/product/PRODUCT.md`、`docs/design/`、`docs/plans/active/`、`docs/evidence/`、`docs/archive/`；
+   - 若项目已有 `docs/` 但缺少明面总盘，也必须盘点现有代码与单测真实家底，补建 **`docs/TASKS.md`**（注册进 `AUTHORITY.md` 的 `Task Board`）与 **`docs/product/PRODUCT.md`**，确保人类打开仓库 10 秒内能看清全局家底与下一步！
    - 生成 `.rotguard/AUTHORITY.md`、`DECISIONS.md`、`parity.json`（开启 **Gate 6 根目录白名单与文件归类守卫**）、`TRUTH-INDEX.md`；
    - 在 `AGENTS.md`（及已有 `CLAUDE.md`）追加自动维护与目录归类铁律；
    - 在 `.git/hooks/pre-commit` 安全安装（或追加）**0 Token 自动刹车钩子**。
@@ -52,10 +53,22 @@ description: "The Guard & Standard for Vibe Coding. One unified skill delivering
 
 初始化后，**人类只需正常聊天推进项目**，AI 必须自动遵守以下铁律：
 
-1. **每次开工先读压缩真相**：先读 `.rotguard/TRUTH-INDEX.md`（约 1.5KB），绝不拿标了 `superseded` / `DEPRECATED` 的旧文档当依据。
-2. **文件归类绝不乱放（Gate 6 硬把关）**：
-   - **严禁**往仓库根目录吐出临时 `.md`、脚本或截图；
-   - 文档按五区归位：`docs/product/`（定位范围）、`docs/design/`（设计规格）、`docs/plans/`（阶段计划）、`docs/evidence/`（验收截图/报告）、`docs/archive/`（已作废归档）；
+1. **每次开工先读压缩真相与明面总盘**：先读 `.rotguard/TRUTH-INDEX.md`（约 1.5KB）与 `docs/TASKS.md`，绝不拿标了 `superseded` / `DEPRECATED` 的旧文档当依据。
+2. **一仗一工单推进节拍（拒绝散漫裸改游击战）**：
+   - 凡是非错别字/微调的功能开发或重构，AI 动手前**自动**立一张 ≤30 行的小工单：
+     ```bash
+     python3 .rotguard/guard.py work-new <slug> --title "<一句话目标>"
+     ```
+   - 在 `docs/plans/active/<date>-<slug>.md` 写明改哪几个文件与 3–5 条可验收的 `- [ ]`（必须含单测或界面/运行时实测）；
+   - 每做完一步打 `[x]`，全部完成后把**真实测试与验证结果**填进 `## Evidence`，执行归档：
+     ```bash
+     python3 .rotguard/guard.py work-archive <slug>
+     ```
+     （未勾完 `[ ]` 或未填真实 `## Evidence` 会被守卫拒绝归档；勾完忘归档会被 Gate 6 拦下）；
+   - 归档的同时，自动在明面总盘 **`docs/TASKS.md`** 更新「已交付家底 / 下一步排期」并补一行「近期战报」。
+3. **文件归类绝不乱放（Gate 6 硬把关）**：
+   - **严禁**往仓库根目录吐出临时 `.md`、脚本或截图；`docs/` 顶层只准放唯一明面总盘 `docs/TASKS.md`；
+   - 其余文档按五区归位：`docs/product/`（定位范围）、`docs/design/`（设计规格）、`docs/plans/active/`（进行中工单）、`docs/evidence/`（验收截图/报告）、`docs/archive/`（已归档工单与已作废旧稿）；
    - 脚本放 `scripts/`，图片资产放 `assets/`，临时文件收尾必须删除。
 3. **听到用户改主意 / 推翻旧方案 → 自动收敛时间线**：
    - 在 `.rotguard/DECISIONS.md` 新增 `active` 决策并建立双向链（`Supersedes ↔ Superseded By`）；

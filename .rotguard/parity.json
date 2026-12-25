@@ -125,6 +125,19 @@
       "symbol": "DEFAULT_STRICT_BYPASS_LINES",
       "require_reference": true,
       "allow_same_file_reference": true
+    },
+    {
+      "id": "PAR-009",
+      "description": "Visible command board TASKS.md must stay whitelisted at top of docs/ (D-012)",
+      "file": "skills/rotguard/scripts/guard.py",
+      "extractor": "python_const",
+      "name": "DEFAULT_DOCS_ALLOWED_FILES",
+      "expected": [
+        "TASKS.md"
+      ],
+      "symbol": "DEFAULT_DOCS_ALLOWED_FILES",
+      "require_reference": true,
+      "allow_same_file_reference": true
     }
   ],
   "active_docs_forbid": [

@@ -17,6 +17,7 @@
 | D-009 | 2026-12-14 | active | — | — | 新增 Gate 6 文件归类与目录卫生守卫（根目录白名单、`docs/` 五区 `product/design/plans/evidence/archive`、禁止散落临时文件，并支持 `mark-superseded --archive`） | 只管文档内容不管目录秩序时，AI 仍会在根目录和 `docs/` 乱扔杂文件导致项目失控 |
 | D-010 | 2026-12-14 | active | — | — | 新增一键 `status` 全局总控看板、`TRUTH-INDEX.md` 顶部总控快照与可选 `strict` 防绕过模式（≥3 个生产文件暂存改动必须关联决策或活跃 OpenSpec change） | 兼顾低启动成本与「小老师」级强把控秩序感，防止大改动绕过规范直接裸提交 |
 | D-011 | 2026-12-14 | active | — | — | 堵住真实项目试跑暴露出的 4 类假绿盲区：Gate 1 跨活文档旧口径禁词（`active_docs_forbid`）、Gate 5 拦截空壳 `openspec/`、`strict` 升级为文件数+行数（≥200 行）双阈值、Gate 6 拦截僵尸超大计划与 `status` 显性告警未入库守卫/缺失测试门禁 | 实测表明仅查单文件重名或文件数仍会产生“表面 6/6 全绿、实际文档打架与单文件重写绕过”的假绿 |
+| D-012 | 2026-12-25 | active | — | — | 引入 v3.0「明面 `docs/TASKS.md` 作战总盘 + `work-new`/`work-archive` 轻工单节拍 + 前进式 `status` 作战台」：每次非琐碎改动走“立单 → 打勾 → 填实测证据 → 归档记战报”，无真证据禁归档、勾完忘归档由 Gate 6 拦截 | 纯隐藏门禁只能当“门口保安查违规”，缺少面向人类的可见家底沙盘与一仗一归档推进节奏时，项目依然没有被有序管理的掌控感 |
 
 ## Rejected Options (Do Not Reintroduce)
 

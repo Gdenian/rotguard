@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Guard self-test (12 positive + negative rot traps)
+      - name: Guard self-test (13 positive + negative rot traps)
         run: python3 skills/rotguard/scripts/guard.py selftest
 
       - name: Verify TRUTH-INDEX.md freshness
